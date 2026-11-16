@@ -183,7 +183,8 @@ export async function streamVoiceResponse({
   systemInstruction = DEFAULT_SYSTEM_INSTRUCTION,
   voiceModel = "aura-asteria-en",
   forceGroq = false,
-  maxTokens = 2000,
+  maxTokens = 220,
+  temperature = 0.8,
   skipAudio = false,
   onTokenDelta,
   onAudioChunk,
@@ -282,7 +283,7 @@ export async function streamVoiceResponse({
           messages,
           stream: true,
           max_tokens: maxTokens,
-          temperature: 0.6,
+          temperature,
         }),
       });
 
@@ -348,6 +349,9 @@ export async function streamVoiceResponse({
         systemInstruction: effectiveInstruction,
         voiceModel,
         forceGroq: false,
+        maxTokens,
+        temperature,
+        isVoice: true,
       });
 
       if (aiRes && aiRes.reply) {

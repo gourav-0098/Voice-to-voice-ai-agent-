@@ -220,7 +220,7 @@ export async function callCognitiveModel({
       throw new Error(`Groq ${modelId} in cooldown until ${new Date(modelCooldownUntil).toLocaleTimeString()} following 429`);
     }
     const controller = new AbortController();
-    const groqTimeoutMs = Math.max(25000, Math.min(80000, Math.ceil((maxTokens || 1200) * 16)));
+    const groqTimeoutMs = Math.max(12000, Math.min(60000, Math.ceil((maxTokens || 1200) * 20)));
     const timer = setTimeout(() => controller.abort(), groqTimeoutMs);
 
     const onUpstreamAbort = () => {
@@ -297,7 +297,7 @@ export async function callCognitiveModel({
             parts: [{ text: m.content }],
           }));
 
-          const geminiTimeoutMs = Math.max(25000, Math.min(60000, Math.ceil((maxTokens || 1200) * 16)));
+          const geminiTimeoutMs = Math.max(12000, Math.min(60000, Math.ceil((maxTokens || 1200) * 20)));
 
           const generatePromise = client.models.generateContent({
             model,
@@ -1013,7 +1013,8 @@ Do NOT search the web or cite external websites.`;
         messages: [{ role: "user", content: query }],
         tier: "FAST",
         forceGroq,
-        temperature: isControl || isCapability ? 0.3 : 0.7,
+        temperature: isControl || isCapability ? 0.3 : (isVoice ? 0.8 : 0.7),
+        maxTokens: isVoice ? 220 : 600,
       });
       directReply = sanitizeSpokenReply(convAi.reply);
     } catch (_) {
@@ -1105,9 +1106,9 @@ Do NOT search the web or cite external websites.`;
         ? buildPersonaSystemPrompt({ factual: resolvedIsFactual })
         : "You are Chatly, an advanced systems and architecture AI. Provide an exhaustive, technically rigorous, multi-section response covering every requested dimension, edge case, and trade-off in full depth with clean GitHub-flavored markdown (headers, bullet points, tables, and fenced code blocks where helpful).";
 
-      const effectiveFastTokens = isLongFormFast
-        ? Math.max(budget.responseBudgetTokens, 4000)
-        : budget.responseBudgetTokens;
+      const effectiveFastTokens = isVoice && !isLongFormFast
+        ? Math.min(250, budget.responseBudgetTokens || 250)
+        : (isLongFormFast ? Math.max(budget.responseBudgetTokens, 4000) : budget.responseBudgetTokens);
 
       try {
         const fastAi = await modelCaller({
@@ -1115,7 +1116,7 @@ Do NOT search the web or cite external websites.`;
           messages: [{ role: "user", content: fastPrompt }],
           tier: budget.modelTier,
           forceGroq: isLongFormFast ? false : forceGroq,
-          temperature: 0.3,
+          temperature: isVoice && !resolvedIsFactual ? 0.7 : 0.35,
           maxTokens: effectiveFastTokens,
         });
         fastReply = sanitizeSpokenReply(fastAi.reply);
@@ -1159,7 +1160,8 @@ Do NOT search the web or cite external websites.`;
           messages: [{ role: "user", content: synthPrompt }],
           tier: "FAST",
           forceGroq,
-          temperature: 0.2,
+          temperature: 0.35,
+          maxTokens: isVoice ? 250 : 1200,
         });
         fastReply = sanitizeSpokenReply(synthAi.reply);
       } catch (_) {
@@ -1442,8 +1444,10 @@ User Query: "${effectiveQuery}"`;
             messages: [{ role: "user", content: synthesisPrompt }],
             tier: synthesisTier,
             forceGroq: isLongFormSearch ? false : forceGroq,
-            temperature: 0.2,
-            maxTokens: Math.max(budget.responseBudgetTokens || 3500, isLongFormSearch ? 5000 : 2500),
+            temperature: isVoice ? 0.35 : 0.2,
+            maxTokens: isVoice && !isLongFormSearch
+              ? 350
+              : Math.max(budget.responseBudgetTokens || 3500, isLongFormSearch ? 5000 : 2500),
             signal,
           });
           spokenReply = sanitizeSpokenReply(synthAi.reply);

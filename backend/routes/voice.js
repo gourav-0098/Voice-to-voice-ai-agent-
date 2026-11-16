@@ -525,12 +525,18 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
 
     let firstAudioPayload = null;
 
+    const isFactualInquiry = Boolean(route.isFactual ?? (route.intent === "FACTUAL_INQUIRY"));
+    const voiceMaxTokens = 220;
+    const voiceTemp = isFactualInquiry ? 0.35 : 0.8;
+
     const result = await streamVoiceResponse({
       prompt: userText,
       history: recentHistory,
       systemInstruction: dynamicInstruction,
       voiceModel: selectedVoiceModel,
       forceGroq: isGuest,
+      maxTokens: voiceMaxTokens,
+      temperature: voiceTemp,
       skipAudio: isLab || req.body?.skipAudio || req.body?.textOnly,
       onTokenDelta: (token) => {
         sendEvent("token", { token });
@@ -757,13 +763,18 @@ router.post("/", voiceLimiter, optionalVerifyToken, async (req, res) => {
 
     // 4. Generate AI response via Groq (strictly for guests, or failover for users)
     console.log(`📍 [VOICE CHECKPOINT 6] Invoking AI Orchestrator (isGuest: ${isGuest})...`);
+    const isFactualTurn = Boolean(route?.isFactual ?? (route?.intent === "FACTUAL_INQUIRY"));
     const [aiResult, factCheck] = await Promise.all([
       aiService.generateAIResponse({
         prompt,
         history: recentHistory,
         systemInstruction: dynamicInstruction,
         persona: selectedPersona,
+        voiceModel: selectedVoice,
         forceGroq: isGuest,
+        isVoice: isSpokenResponse,
+        maxTokens: isSpokenResponse ? 250 : 2000,
+        temperature: isFactualTurn ? 0.35 : 0.8,
       }),
       factCheckService.analyzeTurnFactCheck({
         query: prompt,
