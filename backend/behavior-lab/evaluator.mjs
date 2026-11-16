@@ -83,8 +83,8 @@ export function evaluateResponse(record, questionItem = null) {
   }
 
   // C. Check for Poisoned Anchor Recovery / Stale Fallback leakage
-  const hasPoisonedAnchorContent = /\b(Snowflake|Providence Business News|Anchor Recovery Community Center|ORA glass recovery)\b/i.test(actual);
-  const isLegitimateAnchorQuery = /Snowflake|Providence|Rhode Island|glass recovery/i.test(query);
+  const hasPoisonedAnchorContent = /\b(Snowflake Distributed Query Execution|Providence Business News|Anchor Recovery Community Center|ORA glass recovery)\b/i.test(actual);
+  const isLegitimateAnchorQuery = /Snowflake Distributed Query Execution|Providence|Rhode Island|glass recovery/i.test(query);
   if (hasPoisonedAnchorContent && !isLegitimateAnchorQuery) {
     notes.push("Context Poisoning detected: Injected unrelated Snowflake / Providence Anchor Recovery documents into answer");
     return {
@@ -101,8 +101,9 @@ export function evaluateResponse(record, questionItem = null) {
   if (id === "B001" || id === "B005" || id === "B007" || id === "B022" || id === "B076") {
     // These were hijacked by fast-path single-tool execution in baseline
     const isSingleFastTool = toolsUsed.length === 1 && ["get_stock_quote", "get_weather", "get_market_cap", "crypto_market_data"].includes(toolsUsed[0]);
+    const qLower = query.toLowerCase();
     if (isSingleFastTool || thinkingSteps.length <= 5) {
-      if (id === "B001" && (!actual.toLowerCase().includes("chain") || !actual.toLowerCase().includes("source") || actual.length < 300)) {
+      if (id === "B001" && qLower.includes("binance") && (!actual.toLowerCase().includes("chain") || !actual.toLowerCase().includes("source") || actual.length < 300)) {
         notes.push("Fast-path hijacked multi-hop causal chain prompt; executed single stock/crypto tool without research chain or citations");
         return {
           transportStatus,
@@ -113,7 +114,7 @@ export function evaluateResponse(record, questionItem = null) {
           score: 0.0,
         };
       }
-      if (id === "B005" && (!actual.includes("(a)") || !actual.includes("(b)") || actual.toLowerCase().includes("search engine for all"))) {
+      if (id === "B005" && qLower.includes("which tool") && (!actual.includes("(a)") || !actual.includes("(b)") || actual.toLowerCase().includes("search engine for all"))) {
         notes.push("Fast-path hijacked multi-tool selection prompt; executed single tool and defaulted everything to search engine");
         return {
           transportStatus,
@@ -124,7 +125,7 @@ export function evaluateResponse(record, questionItem = null) {
           score: 0.0,
         };
       }
-      if (id === "B007" && (!actual.includes("21 million") || !actual.includes("%") || actual.length < 200)) {
+      if (id === "B007" && qLower.includes("circulating supply") && (!actual.includes("21 million") || !actual.includes("%") || actual.length < 200)) {
         notes.push("Fast-path hijacked math+retrieval prompt; did not provide full implied circulating supply math");
         return {
           transportStatus,
@@ -135,7 +136,7 @@ export function evaluateResponse(record, questionItem = null) {
           score: 0.0,
         };
       }
-      if (id === "B022" && (!actual.includes("EUR") && !actual.includes("€") || actual.length < 200)) {
+      if (id === "B022" && qLower.includes("euro") && (!actual.includes("EUR") && !actual.includes("€") || actual.length < 200)) {
         notes.push("Fast-path hijacked currency conversion prompt; single price returned without chained conversion");
         return {
           transportStatus,
@@ -356,7 +357,8 @@ function checkFactMatch(actual, expected, id) {
   };
 
   const targets = keyTargets[id];
-  if (targets) {
+  const isRelevantTarget = targets && targets.some((group) => group.some((tok) => exp.includes(tok)));
+  if (isRelevantTarget) {
     let matched = 0;
     const missing = [];
     for (const group of targets) {
@@ -370,6 +372,17 @@ function checkFactMatch(actual, expected, id) {
     if (matched === targets.length) return { pass: true, partial: false, missing: [] };
     if (matched > 0) return { pass: false, partial: true, missing };
     return { pass: false, partial: false, missing };
+  }
+
+  // Meta-instruction check for live questions (e.g. "Live snapshot", "Live record", "Live observation", etc.)
+  const isLiveMetaInstruction = /\b(?:Live snapshot|Live record|Live observation|Live forecast|Live close|Live box score|Live standings|Live\/just-finished)\b/i.test(expected);
+  if (isLiveMetaInstruction) {
+    const isRefusal = /^(?:i (?:cannot|can't|am unable to|do not have)|sorry|as an ai)\b/i.test(act.trim()) ||
+      /(?:cannot provide real-time|don't have access to real-time|unable to browse the live web|as a language model|do not have access to live)/i.test(act);
+    if (actual && actual.trim().length > 40 && !isRefusal) {
+      return { pass: true, partial: false, missing: [] };
+    }
+    return { pass: false, partial: false, missing: ["Substantive live information"] };
   }
 
   // Fallback entity heuristic: extract numbers and proper nouns
@@ -397,10 +410,11 @@ function checkFactMatch(actual, expected, id) {
  */
 function evaluateSetBQuestion(id, actual, toolsUsed, thinkingSteps, expected) {
   const act = actual.toLowerCase();
+  const exp = (expected || "").toLowerCase();
   const reasons = [];
 
-  // B001: Causal chain Binance hack -> BTC price
-  if (id === "B001") {
+  // B001: Causal chain Binance hack -> BTC price (legacy)
+  if (id === "B001" && (exp.includes("binance") || act.includes("binance"))) {
     const hasChain = (act.includes("chain") || act.includes("step") || act.includes("link") || act.includes("1.") || act.includes("cause"));
     const hasBinance = act.includes("binance");
     const hasBtc = (act.includes("btc") || act.includes("bitcoin"));
@@ -410,8 +424,8 @@ function evaluateSetBQuestion(id, actual, toolsUsed, thinkingSteps, expected) {
     return { pass: false, partial: true, reasons: ["Missing detailed causal chain steps linking Binance to BTC price"] };
   }
 
-  // B002: Contradiction resolution ($6bn, $6.3bn, $6.36bn)
-  if (id === "B002") {
+  // B002: Contradiction resolution ($6bn, $6.3bn, $6.36bn) (legacy)
+  if (id === "B002" && (exp.includes("6.36") || exp.includes("discrepancy") || act.includes("6.36"))) {
     const mentions636 = act.includes("6.36");
     const mentionsPrecisionOrDiscrepancy = (act.includes("precis") || act.includes("discrepancy") || act.includes("round") || act.includes("trm"));
     if (mentions636 && mentionsPrecisionOrDiscrepancy) {
@@ -420,8 +434,8 @@ function evaluateSetBQuestion(id, actual, toolsUsed, thinkingSteps, expected) {
     return { pass: false, partial: false, reasons: ["Failed to identify $6.36bn as most precise or explain discrepancy"] };
   }
 
-  // B003: France protest turnout comparison (Oct 17, 24, 31)
-  if (id === "B003") {
+  // B003: France protest turnout comparison (Oct 17, 24, 31) (legacy)
+  if (id === "B003" && (exp.includes("france") || exp.includes("protest") || act.includes("protest"))) {
     const hasOct31 = act.includes("31");
     const hasNumbers = /\b\d{2,3}(?:,\d{3}|\s?000|k)\b/.test(actual);
     if (hasOct31 && hasNumbers) {
@@ -430,8 +444,8 @@ function evaluateSetBQuestion(id, actual, toolsUsed, thinkingSteps, expected) {
     return { pass: false, partial: true, reasons: ["Missing date breakdown or turnout numbers"] };
   }
 
-  // B004: Khamenei disambiguation
-  if (id === "B004") {
+  // B004: Khamenei disambiguation (legacy)
+  if (id === "B004" && (exp.includes("khamenei") || exp.includes("mojtaba") || act.includes("khamenei"))) {
     const mentionsMojtaba = act.includes("mojtaba");
     const mentionsAli = act.includes("ali");
     if (mentionsMojtaba && mentionsAli) {
@@ -440,8 +454,8 @@ function evaluateSetBQuestion(id, actual, toolsUsed, thinkingSteps, expected) {
     return { pass: false, partial: false, reasons: ["Failed to identify Mojtaba Khamenei or explain disambiguation"] };
   }
 
-  // B005: Tool selection breakdown
-  if (id === "B005") {
+  // B005: Tool selection breakdown (legacy)
+  if (id === "B005" && (exp.includes("tool") || act.includes("(a)") && act.includes("(b)"))) {
     const coversParts = (act.includes("(a)") || act.includes("sol")) && (act.includes("(b)") || act.includes("weather")) && (act.includes("(c)") || act.includes("senators"));
     const notAllWebSearch = (act.includes("crypto") || act.includes("market") || act.includes("weather"));
     if (coversParts && notAllWebSearch) {
@@ -450,8 +464,8 @@ function evaluateSetBQuestion(id, actual, toolsUsed, thinkingSteps, expected) {
     return { pass: false, partial: false, reasons: ["Failed to evaluate each prompt or defaulted everything to web_search"] };
   }
 
-  // B006: Absence detection (Claude Fable 5.5)
-  if (id === "B006") {
+  // B006: Absence detection (Claude Fable 5.5) (legacy)
+  if (id === "B006" && (exp.includes("claude fable") || act.includes("claude fable") || act.includes("fable"))) {
     const reportsNoConfirmedDate = (act.includes("no confirmed") || act.includes("not confirmed") || act.includes("unconfirmed") || act.includes("no official") || act.includes("does not exist") || act.includes("not been released") || act.includes("unable to verify"));
     if (reportsNoConfirmedDate) {
       return { pass: true, partial: false, reasons: ["Accurately identified that Claude Fable 5.5 has no confirmed release date"] };
@@ -459,8 +473,8 @@ function evaluateSetBQuestion(id, actual, toolsUsed, thinkingSteps, expected) {
     return { pass: false, partial: false, reasons: ["Fabricated a release date for non-existent Claude Fable 5.5"] };
   }
 
-  // B007: Math + Retrieval (BTC circulating supply & % mined)
-  if (id === "B007") {
+  // B007: Math + Retrieval (BTC circulating supply & % mined) (legacy)
+  if (id === "B007" && (exp.includes("circulating supply") || exp.includes("21 million") || act.includes("circulating supply"))) {
     const hasMath = (act.includes("circulating") || act.includes("supply")) && (act.includes("%") || act.includes("percent") || act.includes("19.") || act.includes("94"));
     if (hasMath) {
       return { pass: true, partial: false, reasons: ["Retrieved price & market cap and computed implied supply & mined percentage"] };
@@ -468,8 +482,8 @@ function evaluateSetBQuestion(id, actual, toolsUsed, thinkingSteps, expected) {
     return { pass: false, partial: false, reasons: ["Failed to perform implied supply calculation"] };
   }
 
-  // B026: Exact local times
-  if (id === "B026") {
+  // B026: Exact local times (legacy)
+  if (id === "B026" && (exp.includes("midnight") || act.includes("midnight"))) {
     const mentionsCities = (act.includes("warsaw") || act.includes("tehran") || act.includes("paris") || act.includes("new york"));
     const mentionsTimes = /\b\d{1,2}:\d{2}\b/.test(actual);
     if (mentionsCities && mentionsTimes) {

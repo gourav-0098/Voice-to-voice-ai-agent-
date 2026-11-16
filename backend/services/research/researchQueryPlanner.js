@@ -541,7 +541,8 @@ export function buildSearchRecoveryQuery({
 
   // 5. Current facts / news (reformulate around live reporting)
   if (requiresCurrentDate) {
-    return `${cleanOrig} latest official reporting update ${currentYear}`.trim();
+    const hasYear = currentYear && new RegExp(`\\b${currentYear}\\b`).test(cleanOrig);
+    return (hasYear ? cleanOrig : `${cleanOrig} ${currentYear}`).trim();
   }
 
   // 6. General fallback: return cleaned query without spam suffixes or internal labels

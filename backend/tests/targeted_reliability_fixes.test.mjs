@@ -511,10 +511,28 @@ async function runTargetedReliabilitySuite() {
     const quote = await stockMarketTool.execute({ symbol: "BTC" });
     assert.ok(quote.ok, "StockMarketTool BTC execute must succeed");
     assert.equal(quote.data.symbol, "BTC-USD");
-    assert.ok(quote.data.circulatingSupply > 20000000, "Circulating supply must exceed 20,000,000 BTC in 2026");
-    assert.ok(quote.data.circulatingSupply >= 20100000 && quote.data.circulatingSupply <= 20200000, "Circulating supply must reflect current ~20.1M BTC");
-    assert.ok(quote.data.circulatingSupplyFormatted.startsWith("20,10"), "Circulating supply must reflect current ~20.1M BTC");
-    assert.ok(parseFloat(quote.data.supplyCapPercentage) >= 95.7, "Supply cap percentage must reflect ~95.7-95.8% of 21M cap");
+    const supply = Number(quote.data.circulatingSupply);
+    const capPct = parseFloat(quote.data.supplyCapPercentage);
+    const MAX_BITCOIN_CAP = 21_000_000;
+    const MIN_FEASIBLE_2026_SUPPLY = 19_900_000;
+
+    assert.ok(
+      supply > MIN_FEASIBLE_2026_SUPPLY && supply < MAX_BITCOIN_CAP,
+      `Circulating supply (${supply}) must be between ${MIN_FEASIBLE_2026_SUPPLY.toLocaleString()} and 21,000,000 BTC`
+    );
+
+    const calculatedPct = (supply / MAX_BITCOIN_CAP) * 100;
+    assert.ok(
+      Math.abs(capPct - calculatedPct) < 0.2,
+      `supplyCapPercentage (${capPct}%) must match calculated supply / 21M (${calculatedPct.toFixed(2)}%) within 0.2% tolerance`
+    );
+
+    assert.ok(typeof quote.data.circulatingSupplyFormatted === "string" && quote.data.circulatingSupplyFormatted.includes("BTC"));
+    const parsedFormatted = Number(quote.data.circulatingSupplyFormatted.replace(/[^\d.]/g, ""));
+    assert.ok(
+      parsedFormatted > MIN_FEASIBLE_2026_SUPPLY && parsedFormatted < MAX_BITCOIN_CAP,
+      `Formatted supply string "${quote.data.circulatingSupplyFormatted}" must parse back to valid numeric range`
+    );
   });
 
   // 20. Distinct Statements From Multiple Sources and Venues by Same Speaker

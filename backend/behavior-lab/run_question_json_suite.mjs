@@ -14,6 +14,7 @@
 
 import fs from "fs";
 import path from "path";
+import crypto from "crypto";
 import { fileURLToPath } from "url";
 import { evaluateResponse } from "./evaluator.mjs";
 
@@ -25,6 +26,12 @@ const REPORTS_DIR = path.join(__dirname, "reports");
 
 const SSE_URL = process.env.CHATLY_SSE_URL || "http://localhost:5000/api/voice/stream";
 
+// Dataset hash for explicit version tracking across runs
+const questionContent = fs.readFileSync(QUESTION_FILE, "utf8");
+const questionHash = crypto.createHash("sha256").update(questionContent).digest("hex").slice(0, 10);
+const parsedQ = JSON.parse(questionContent);
+const DATASET_VERSION = `Question.json@${questionHash} (${parsedQ.set_a_search_questions?.length || 0} Set A, ${parsedQ.set_b_complex_prompts?.length || 0} Set B | Total: ${(parsedQ.set_a_search_questions?.length || 0) + (parsedQ.set_b_complex_prompts?.length || 0)})`;
+
 // Ensure output dirs exist
 if (!fs.existsSync(RUNS_DIR)) fs.mkdirSync(RUNS_DIR, { recursive: true });
 if (!fs.existsSync(REPORTS_DIR)) fs.mkdirSync(REPORTS_DIR, { recursive: true });
@@ -32,6 +39,7 @@ if (!fs.existsSync(REPORTS_DIR)) fs.mkdirSync(REPORTS_DIR, { recursive: true });
 const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
 const JSONL_LOG_PATH = path.join(RUNS_DIR, `question_json_run_${timestamp}.jsonl`);
 const MD_LOG_PATH = path.join(REPORTS_DIR, `question_json_answers_and_thinking_log.md`);
+const JSON_SUMMARY_PATH = path.join(REPORTS_DIR, `question_json_answers_and_thinking_log.json`);
 
 // Write initial Markdown header
 const mdHeader = `# Chatly Intelligence Evaluation: Question.json Benchmark
@@ -159,6 +167,7 @@ async function executeQuestion(item, setType, timeoutMs = 85000) {
   const citations = doneData?.citations || [];
 
   const baseRecord = {
+    dataset_version: DATASET_VERSION,
     id: item.id,
     set: setType,
     category: item.category,
@@ -231,14 +240,6 @@ ${thinkingDetails}
   fs.appendFileSync(MD_LOG_PATH, mdSection, "utf8");
 }
 
-${thinkingDetails}
-
----
-`;
-
-  fs.appendFileSync(MD_LOG_PATH, mdSection, "utf8");
-}
-
 async function main() {
   console.log("================================================================================");
   console.log("🚀 CHATLY BENCHMARK RUNNER: Question.json (200 Questions)");
@@ -252,9 +253,24 @@ async function main() {
   const setA = (data.set_a_search_questions || []).map((q) => ({ ...q, _setType: "set_a" }));
   const setB = (data.set_b_complex_prompts || []).map((q) => ({ ...q, _setType: "set_b" }));
 
-  const allQuestions = [...setA, ...setB];
+  const args = process.argv.slice(2);
+  let allQuestions = [...setA, ...setB];
+
+  const setArg = args.find((a) => a.startsWith("--set="));
+  if (setArg) {
+    const s = setArg.split("=")[1].toLowerCase();
+    if (s === "a") allQuestions = setA;
+    if (s === "b") allQuestions = setB;
+  }
+
+  const limitArg = args.find((a) => a.startsWith("--limit="));
+  if (limitArg) {
+    const lim = parseInt(limitArg.split("=")[1], 10);
+    if (!isNaN(lim) && lim > 0) allQuestions = allQuestions.slice(0, lim);
+  }
+
   const total = allQuestions.length;
-  console.log(`Found ${setA.length} Set A questions and ${setB.length} Set B questions. Total: ${total}`);
+  console.log(`Found ${setA.length} Set A questions and ${setB.length} Set B questions. Running: ${total}`);
 
   let cleanPassCount = 0;
   let partialPassCount = 0;
@@ -262,6 +278,7 @@ async function main() {
   let timeoutCount = 0;
   let errorCount = 0;
   let completedCount = 0;
+  const allResults = [];
 
   // Controlled concurrency queue (Concurrency = 2 for rock-solid stability)
   const CONCURRENCY = 2;
@@ -278,6 +295,7 @@ async function main() {
       try {
         const record = await executeQuestion(item, item._setType);
         completedCount++;
+        allResults.push(record);
 
         if (record.taskCompletionStatus === "CLEAN_PASS") cleanPassCount++;
         else if (record.taskCompletionStatus === "PARTIAL_PASS") partialPassCount++;
@@ -313,8 +331,32 @@ async function main() {
 - **Artifacts:**
   - JSONL Raw Logs: \`${JSONL_LOG_PATH}\`
   - Markdown Detailed Report: \`${MD_LOG_PATH}\`
+  - JSON Structured Summary: \`${JSON_SUMMARY_PATH}\`
 `;
   fs.appendFileSync(MD_LOG_PATH, summarySection, "utf8");
+
+  // Write JSON Summary
+  fs.writeFileSync(
+    JSON_SUMMARY_PATH,
+    JSON.stringify(
+      {
+        meta: {
+          timestamp: new Date().toISOString(),
+          totalQuestions: total,
+          cleanPasses: cleanPassCount,
+          partialPasses: partialPassCount,
+          hardFailures: hardFailureCount,
+          timeouts: timeoutCount,
+          errors: errorCount,
+          cleanPassRate: `${((cleanPassCount / total) * 100).toFixed(1)}%`,
+        },
+        results: allResults,
+      },
+      null,
+      2
+    ),
+    "utf8"
+  );
 
   console.log("\n================================================================================");
   console.log("🏁 BENCHMARK RUN COMPLETE!");
