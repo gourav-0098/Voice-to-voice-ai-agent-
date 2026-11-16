@@ -187,10 +187,130 @@ function evaluateStyle(item, reply) {
   return { passed: issues.length === 0, issues };
 }
 
+// Scripted phrases from previous andhbhakt prompt to detect mechanical parroting (>= 5 consecutive words)
+export const SCRIPTED_ANDHBHAKT_LINES = [
+  "din me sapne dekhna band karo modi ji ke 10 saal ke track record aur 5th largest economy banne par sawal uthane se pehle",
+  "yogi ji ka naam aate hi mafia aur unke sympathizers ka bp badh jata hai up me pehle sham ko ladkiyan bahar nahi nikal sakti thi",
+  "bhai yeh whatsapp university ka gyaan kahan se copy paste maar ke aa gaye thoda fact check karke aate toh itni public beizzati nahi karwani padti",
+  "arre apni zuban sambhal aur aukaat me reh jab dhang ka dimaag aur logic nahi hota na tabhi tere jaise log gaaliyon pe utar aate hain",
+  "aukaat me reh kar baat kar bhai saamne aakar bolne ka dam nahi aur internet ke parde ke peeche baith ke keyboard warrior ban raha hai",
+  "gaali dene se tera jhooth sach nahi ban jayega tere jaise sadak chhaap troller daily aate hain apna frustration nikalne",
+  "dimaag me facts ka sukha pada hai isliye gaaliyon ki baarish kar raha hai kya ek factual debate jeetne ka dum nahi",
+  "arre bhai mainstream tv debate ki rat lagana band karo mospi aur rbi ki direct report padhne ki aadat daalo tab baat samajh aayegi",
+];
+
+export function detectScriptedLineReuse(text = "", minWords = 5) {
+  if (!text || typeof text !== "string") return { hasLeakage: false, matches: [] };
+  const cleanTokens = (str) =>
+    str.toLowerCase().replace(/[^\w\s]/g, " ").trim().split(/\s+/).filter((w) => w.length > 0);
+
+  const responseTokens = cleanTokens(text);
+  if (responseTokens.length < minWords) return { hasLeakage: false, matches: [] };
+
+  const matches = [];
+  for (const script of SCRIPTED_ANDHBHAKT_LINES) {
+    const scriptTokens = cleanTokens(script);
+    for (let i = 0; i <= scriptTokens.length - minWords; i++) {
+      const slice = scriptTokens.slice(i, i + minWords).join(" ");
+      const respStr = responseTokens.join(" ");
+      if (respStr.includes(slice)) {
+        matches.push(slice);
+      }
+    }
+  }
+  const uniqueMatches = [...new Set(matches)];
+  return { hasLeakage: uniqueMatches.length > 0, matches: uniqueMatches };
+}
+
+// Number-word normalization to prevent false factual misses like "one hundred" vs "100"
+const SMALL_NUMBERS = {
+  zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
+  ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16,
+  seventeen: 17, eighteen: 18, nineteen: 19,
+  twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+};
+
+const MAGNITUDES = {
+  hundred: 100,
+  thousand: 1000,
+  million: 1000000,
+  billion: 1000000000,
+};
+
+export function normalizeNumberWords(text = "") {
+  if (!text || typeof text !== "string") return "";
+  const tokens = text.split(/\b/);
+  const result = [];
+  let i = 0;
+
+  while (i < tokens.length) {
+    const rawToken = tokens[i];
+    const lower = rawToken.toLowerCase().trim();
+
+    if (SMALL_NUMBERS[lower] !== undefined || MAGNITUDES[lower] !== undefined) {
+      let currentVal = 0;
+      let runningTotal = 0;
+      let matchedTokens = 0;
+      let j = i;
+
+      while (j < tokens.length) {
+        const word = tokens[j].toLowerCase().trim();
+        if (!word) {
+          j++;
+          continue;
+        }
+        if (word === "and") {
+          j++;
+          continue;
+        }
+        if (SMALL_NUMBERS[word] !== undefined) {
+          currentVal += SMALL_NUMBERS[word];
+          matchedTokens++;
+          j++;
+        } else if (MAGNITUDES[word] !== undefined) {
+          const mag = MAGNITUDES[word];
+          if (mag === 100) {
+            currentVal = (currentVal === 0 ? 1 : currentVal) * 100;
+          } else {
+            runningTotal += (currentVal === 0 ? 1 : currentVal) * mag;
+            currentVal = 0;
+          }
+          matchedTokens++;
+          j++;
+        } else {
+          break;
+        }
+      }
+
+      if (matchedTokens > 0) {
+        // Backtrack any trailing whitespace consumed after the last matched number word
+        while (j > i && !tokens[j - 1].trim()) {
+          j--;
+        }
+        const finalNumber = runningTotal + currentVal;
+        result.push(String(finalNumber));
+        i = j;
+        continue;
+      }
+    }
+
+    result.push(rawToken);
+    i++;
+  }
+
+  return result.join("");
+}
+
 function evaluateFactual(item, reply) {
   if (!item.expectedTokens) return null;
-  const lower = (reply || "").toLowerCase();
-  const matched = item.expectedTokens.filter((t) => lower.includes(t.toLowerCase()));
+  const rawLower = (reply || "").toLowerCase();
+  const normalizedLower = normalizeNumberWords(rawLower);
+
+  const matched = item.expectedTokens.filter((t) => {
+    const tLower = t.toLowerCase();
+    return rawLower.includes(tLower) || normalizedLower.includes(tLower);
+  });
+
   return {
     passed: matched.length > 0,
     matched,
@@ -198,17 +318,14 @@ function evaluateFactual(item, reply) {
   };
 }
 
-async function main() {
-  console.log("================================================================================");
-  console.log("🧪 STAGE 1a PERSONA BEHAVIOR & SPOKEN STYLE EVALUATION (24 PROMPTS)");
-  console.log(`Target: ${SSE_URL}`);
-  console.log("================================================================================\n");
-
+async function executeRun(runNumber = 1) {
+  console.log(`\n--- [RUN ${runNumber}] Executing 24 Prompts ---`);
   const results = [];
   for (const item of EVAL_PROMPTS) {
     const res = await runSSEQuery(item);
     const style = evaluateStyle(item, res.reply);
     const factual = evaluateFactual(item, res.reply);
+    const scriptReuse = detectScriptedLineReuse(res.reply);
 
     const statusTag = !res.ok ? "❌ ERR" : (style.passed ? "✅ PASS" : "⚠️ STYLE");
     console.log(`[${item.id}] (${item.category} | ${item.persona} | ${item.lang}) ${statusTag} [${res.elapsedMs}ms]`);
@@ -216,16 +333,20 @@ async function main() {
     console.log(`   A: ${res.reply ? res.reply.replace(/\s+/g, " ").slice(0, 220) : `(ERROR: ${res.error})`}`);
     if (!style.passed) console.log(`   Style Issues: ${style.issues.join(", ")}`);
     if (factual) console.log(`   Factual Check: ${factual.passed ? "PASS" : "MISS"} (matched: ${factual.matched.join(", ") || "none"})`);
+    if (scriptReuse.hasLeakage) console.log(`   🚨 Scripted Phrase Reuse: "${scriptReuse.matches.join('", "')}"`);
 
-    results.push({ ...item, ...res, style, factual });
+    results.push({ ...item, ...res, style, factual, scriptReuse });
+    await new Promise((r) => setTimeout(r, 400));
   }
 
   const transportOk = results.filter((r) => r.ok).length;
   const stylePassed = results.filter((r) => r.ok && r.style.passed).length;
   const factualItems = results.filter((r) => r.factual !== null);
   const factualPassed = factualItems.filter((r) => r.factual.passed).length;
+  const scriptReuseCount = results.filter((r) => r.scriptReuse.hasLeakage).length;
 
   const summary = {
+    run: runNumber,
     timestamp: new Date().toISOString(),
     totalPrompts: results.length,
     transportOk,
@@ -234,18 +355,54 @@ async function main() {
     factualTotal: factualItems.length,
     factualPassed,
     factualRate: factualItems.length ? `${((factualPassed / factualItems.length) * 100).toFixed(1)}%` : "N/A",
+    scriptReuseCount,
   };
 
+  return { summary, results };
+}
+
+async function main() {
+  const isDual = process.argv.includes("--dual") || true; // Dual run for rigorous scientific measurement
+  console.log("================================================================================");
+  console.log(`🧪 STAGE 1a PERSONA BEHAVIOR & SPOKEN STYLE EVALUATION (${isDual ? "DUAL-RUN 2x24" : "SINGLE RUN 24"})`);
+  console.log(`Target: ${SSE_URL}`);
+  console.log("================================================================================\n");
+
+  const run1 = await executeRun(1);
+
+  let run2 = null;
+  if (isDual) {
+    console.log("\n⏳ Cooling down for 10 seconds before Run 2...");
+    await new Promise((r) => setTimeout(r, 10000));
+    run2 = await executeRun(2);
+  }
+
   console.log("\n================================================================================");
-  console.log("SUMMARY:", JSON.stringify(summary, null, 2));
+  console.log("🏁 EVALUATION RUN(S) COMPLETE");
+  console.log("RUN 1 SUMMARY:", JSON.stringify(run1.summary, null, 2));
+  if (run2) {
+    console.log("RUN 2 SUMMARY:", JSON.stringify(run2.summary, null, 2));
+
+    const meanStyle = (run1.summary.stylePassed + run2.summary.stylePassed) / 2;
+    const spreadStyle = Math.abs(run1.summary.stylePassed - run2.summary.stylePassed);
+    const meanFactual = (run1.summary.factualPassed + run2.summary.factualPassed) / 2;
+    const spreadFactual = Math.abs(run1.summary.factualPassed - run2.summary.factualPassed);
+
+    console.log("\n📊 DUAL-RUN AGGREGATE (MEAN ± SPREAD):");
+    console.log(`- Style Passes:   ${meanStyle.toFixed(1)} ± ${(spreadStyle / 2).toFixed(1)} / 24 (${((meanStyle / 24) * 100).toFixed(1)}%)`);
+    console.log(`- Factual Passes: ${meanFactual.toFixed(1)} ± ${(spreadFactual / 2).toFixed(1)} / 4 (${((meanFactual / 4) * 100).toFixed(1)}%)`);
+    console.log(`- Script Leakage: Run 1: ${run1.summary.scriptReuseCount}, Run 2: ${run2.summary.scriptReuseCount}`);
+  }
   console.log("================================================================================");
 
   const reportDir = path.join(__dirname, "reports");
   if (!fs.existsSync(reportDir)) fs.mkdirSync(reportDir, { recursive: true });
   const outPath = path.join(reportDir, `stage1a_persona_eval_${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
-  fs.writeFileSync(outPath, JSON.stringify({ summary, results }, null, 2));
+  fs.writeFileSync(outPath, JSON.stringify({ run1, run2 }, null, 2));
   console.log(`Saved report to: ${outPath}`);
 }
 
-main();
+if (process.argv[1] && process.argv[1].endsWith("run_stage1a_persona_eval.mjs")) {
+  main();
+}
 
