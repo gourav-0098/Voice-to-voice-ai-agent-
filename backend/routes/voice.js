@@ -227,6 +227,9 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
   try {
     const selectedPersona = req.body?.persona || "conversational";
     const selectedVoiceModel = req.body?.voiceModel || "sarvam-aditya";
+    const isSpokenResponse = req.body?.isVoice !== undefined
+      ? Boolean(req.body.isVoice)
+      : !Boolean(req.body?.textOnly);
     const userScopedId = user?._id ? String(user._id) : null;
 
     // 0. Fast Semantic Query Cache Check (< 3ms response, zero LLM cost) - Scoped to User
@@ -305,6 +308,11 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
         mode: selectedMode,
         effort,
         thinkingLevel,
+        isVoice: isSpokenResponse,
+        intensityLevel: route.intensityLevel ?? 0,
+        intensityLabel: route.intensityLabel || "CASUAL_FRIEND",
+        intent: route.intent,
+        isFactual: Boolean(route.isFactual),
         signal: clientAbortController.signal,
         onStep: (step) => {
           if (!clientAbortController.signal.aborted) {
@@ -498,7 +506,8 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
           intensityLabel: route.intensityLabel || "CASUAL_FRIEND",
           recentHistory,
           intent: route.intent,
-          isFactual: route.intent === "FACTUAL_INQUIRY",
+          isFactual: Boolean(route.isFactual ?? (route.intent === "FACTUAL_INQUIRY")),
+          isVoice: isSpokenResponse,
         })
       : DEFAULT_SYSTEM_INSTRUCTION;
 
@@ -721,8 +730,20 @@ router.post("/", voiceLimiter, optionalVerifyToken, async (req, res) => {
       console.warn("⚠️ [VOICE CHECKPOINT 5] RAG retrieval error:", ragErr.message);
     }
 
+    const isSpokenResponse = req.body?.isVoice !== undefined
+      ? Boolean(req.body.isVoice)
+      : !Boolean(req.body?.textOnly);
+    const route = routeQuery(prompt, { persona: selectedPersona, historyLength: recentHistory.length });
+
     let dynamicInstruction = typeof aiService.getSystemInstruction === "function" 
-      ? aiService.getSystemInstruction(selectedPersona, selectedVoice) 
+      ? aiService.getSystemInstruction(selectedPersona, selectedVoice, {
+          intensityLevel: route.intensityLevel || 0,
+          intensityLabel: route.intensityLabel || "CASUAL_FRIEND",
+          recentHistory,
+          intent: route.intent,
+          isFactual: Boolean(route.isFactual),
+          isVoice: isSpokenResponse,
+        })
       : DEFAULT_SYSTEM_INSTRUCTION;
 
     if (adaptiveRag.contextPrompt) {

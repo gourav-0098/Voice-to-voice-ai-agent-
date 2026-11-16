@@ -198,6 +198,11 @@ export function setupVoiceWebSocket(httpServer) {
               mode: selectedMode,
               effort,
               thinkingLevel,
+              isVoice: true,
+              intensityLevel: route.intensityLevel ?? 0,
+              intensityLabel: route.intensityLabel || "CASUAL_FRIEND",
+              intent: route.intent,
+              isFactual: Boolean(route.isFactual),
               onStep: (step) => {
                 if (ws.readyState === WebSocket.OPEN) {
                   ws.send(JSON.stringify({ type: "thinking_step", ...step }));
@@ -365,7 +370,8 @@ export function setupVoiceWebSocket(httpServer) {
                 intensityLabel: route.intensityLabel || "CASUAL_FRIEND",
                 recentHistory,
                 intent: route.intent,
-                isFactual: route.intent === "FACTUAL_INQUIRY",
+                isFactual: Boolean(route.isFactual ?? (route.intent === "FACTUAL_INQUIRY")),
+                isVoice: true,
               })
             : DEFAULT_SYSTEM_INSTRUCTION;
 

@@ -72,8 +72,10 @@ export function routeQuery(queryText, { persona = "default", historyLength = 0 }
     mode = "DEEP";
   }
 
+  const isPolitical = POLITICAL_KEYWORDS.some((kw) => new RegExp(kw, "i").test(lowerQ));
+
   // Check 1: Chit-chat / Short conversational turns (up to 7 words)
-  if (wordCount <= 7 && CHIT_CHAT_PATTERN.test(lowerQ) && !POLITICAL_KEYWORDS.some((kw) => new RegExp(kw, "i").test(lowerQ))) {
+  if (wordCount <= 7 && CHIT_CHAT_PATTERN.test(lowerQ) && !isPolitical) {
     intent = "CHIT_CHAT";
     needsRag = false;
     needsLiveSearch = false;
@@ -96,18 +98,16 @@ export function routeQuery(queryText, { persona = "default", historyLength = 0 }
       needsLiveSearch = true;
     }
   }
-  // Check 4: Factual & Biographical Inquiries (Must search web live, bypass ideological RAG chunks)
+  // Check 4: Factual & Biographical Inquiries (Must search web live, bypass ideological RAG chunks when non-political)
   else if (FACTUAL_INQUIRY_PATTERN.test(lowerQ)) {
     intent = "FACTUAL_INQUIRY";
     needsLiveSearch = true;
-    needsRag = false;
-    detectedTopic = "factual_biography";
+    needsRag = isPolitical;
+    detectedTopic = isPolitical ? "politics" : "factual_biography";
     confidence = 0.98;
   }
   // Check 5: Political detection
   else {
-    const isPolitical = POLITICAL_KEYWORDS.some((kw) => new RegExp(kw, "i").test(lowerQ));
-
     if (isPolitical) {
       detectedTopic = "politics";
       const isStatic = STATIC_POLITICAL_INDICATORS.some((ind) => lowerQ.includes(ind));
@@ -141,7 +141,14 @@ export function routeQuery(queryText, { persona = "default", historyLength = 0 }
     }
   }
 
+  // Independent factual flag: controls accuracy/grounding requirements without erasing persona or debate intensity
+  const isFactual =
+    intent === "FACTUAL_INQUIRY" ||
+    intent === "FACT_CHECK" ||
+    FACTUAL_INQUIRY_PATTERN.test(lowerQ);
+
   // Rhetorical Intensity Inference (Levels 0 to 4, < 0.1ms deterministic)
+  // Evaluated independently of factual classification so heated/debate/political cues are preserved.
   let intensityLevel = 0;
   let intensityLabel = "CASUAL_FRIEND";
 
@@ -151,7 +158,7 @@ export function routeQuery(queryText, { persona = "default", historyLength = 0 }
   const HEATED_CHALLENGE_PATTERN = /\b(dictator|tanashah|godi media|jumla|scam|ghotala|chor|fake news|fooling|loot liya|propaganda|andhbhakt|bhakt ho kya|bakwas|nonsense|rubbish|bullshit|phenku|pagal|dimag kharab|chup kar|gundaraj|mafiaraj|modi.*(chor|kharab|fail|fraud|dictator|loot|hate|panauti)|yogi.*(gunda|mafia|dictator|kharab|corrupt|hate)|bjp.*(chor|corrupt|fail|hate|loot|gunda))\b/i;
   const DISAGREEMENT_PATTERN = /\b(par|lekin|but|however|kyun nahi|kahan hua|unemployment|berojgari|mehangai|inflation|adani|scam|contested|disagree|opposition says|actual|paper leak|hoti hai kya)\b/i;
 
-  if (intent === "FACTUAL_INQUIRY") {
+  if (intent === "CHIT_CHAT" || intent === "MEMORY") {
     intensityLevel = 0;
     intensityLabel = "CASUAL_FRIEND";
   } else if (DEBATE_MODE_PATTERN.test(lowerQ)) {
@@ -164,10 +171,7 @@ export function routeQuery(queryText, { persona = "default", historyLength = 0 }
     // Explanatory inquiry (e.g. "Why do critics call Modi a dictator?") -> Level 1 informational
     intensityLevel = 1;
     intensityLabel = "POLITICAL_DISCUSSION";
-  } else if (HEATED_CHALLENGE_PATTERN.test(lowerQ)) {
-    intensityLevel = 3;
-    intensityLabel = "HEATED_CHALLENGE";
-  } else if (intent.startsWith("POLITICAL_") || intent === "FACT_CHECK") {
+  } else if (intent.startsWith("POLITICAL_") || intent === "FACT_CHECK" || isPolitical) {
     if (DISAGREEMENT_PATTERN.test(lowerQ)) {
       intensityLevel = 2;
       intensityLabel = "POLITICAL_DISAGREEMENT";
@@ -186,6 +190,7 @@ export function routeQuery(queryText, { persona = "default", historyLength = 0 }
     query: q,
     intent,
     mode,
+    isFactual,
     intensityLevel,
     intensityLabel,
     needsRag,
