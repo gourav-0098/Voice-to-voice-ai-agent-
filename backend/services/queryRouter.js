@@ -13,7 +13,7 @@
  */
 
 // Chit chat greetings & pleasantries
-const CHIT_CHAT_PATTERN = /\b(hi|hello|hey|namaste|pranam|kaise ho|kya hal|kya haal|what is your name|who are you|good morning|good afternoon|good evening|good night|bye|alvida|shukriya|dhanyawad|thanks|thank you|aap kaun ho|tum kaun ho|bolona|haan bolo|kya chal raha hai|sab badhiya)\b/i;
+const CHIT_CHAT_PATTERN = /\b(hi|hello|hey|namaste|pranam|kaise ho|kya hal|kya haal|what is your name|who are you|good morning|good afternoon|good evening|good night|bye|alvida|shukriya|dhanyawad|thanks|thank you|aap kaun ho|tum kaun ho|bolona|haan bolo|kya chal raha hai|sab badhiya|haha|hahaha|sahi bola|bilkul sahi|sahi baat hai|arre waah|wah|bhai kya scene hai|aur batao|aur sunao|nice joke|tell me a joke|koi joke sunao|make me smile|cheer me up|great job|well done|good job|i agree|agree with you)\b/i;
 
 // Memory recall patterns
 const MEMORY_PATTERN = /(what did i (say|tell|ask)|maine kya (kaha|bola|pucha)|remember when|do you remember|pehle maine|last question|previous question|pichla sawal|pichle sawal)/i;
@@ -74,8 +74,8 @@ export function routeQuery(queryText, { persona = "default", historyLength = 0 }
 
   const isPolitical = POLITICAL_KEYWORDS.some((kw) => new RegExp(kw, "i").test(lowerQ));
 
-  // Check 1: Chit-chat / Short conversational turns (up to 7 words)
-  if (wordCount <= 7 && CHIT_CHAT_PATTERN.test(lowerQ) && !isPolitical) {
+  // Check 1: Chit-chat / Short conversational turns & banter (up to 10 words)
+  if (wordCount <= 10 && CHIT_CHAT_PATTERN.test(lowerQ) && !isPolitical) {
     intent = "CHIT_CHAT";
     needsRag = false;
     needsLiveSearch = false;

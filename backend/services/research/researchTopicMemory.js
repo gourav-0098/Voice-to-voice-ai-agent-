@@ -50,12 +50,27 @@ export function isFollowUpQuery(query = "") {
     /^(?:continue|carry on|aage bolo|aage batao)$/i,
   ];
 
-  // If query is long and contains its own subject/date/entities, it is NOT an empty follow-up
-  if (q.split(/\s+/).length >= 4 && !/^(?:tell me |can you tell me )?(?:the )?(?:full|poori|puri) story\b/i.test(q)) {
-    return false;
+  if (followUpTriggers.some((re) => re.test(q))) {
+    return true;
   }
 
-  return followUpTriggers.some((re) => re.test(q));
+  // Pronoun / Anaphoric reference follow-ups: e.g. "who is his wife?", "when did he assume office?", "uske baare mein batao"
+  const hasPronounReference =
+    /\b(he|she|him|her|his|they|them|their|it|its|unka|unki|unke|unhone|uske|uski|uska|unhe|use|ispe|uspe|is baare mein|unke baare mein)\b/i.test(q);
+
+  const hasFollowUpAspect =
+    /\b(who|when|where|what|why|how|which|whose|kaun|kab|kahan|kyun|kaisa|kaise|wife|husband|age|born|died|party|office|qualification|degree|education|assume|resign|election|family|net worth|career|story|details|baare mein|kya hua)\b/i.test(q);
+
+  if (hasPronounReference && hasFollowUpAspect) {
+    return true;
+  }
+
+  // Question continuation prefixes: "and what about...", "what about his..."
+  if (/^(?:and\s+)?(?:what about|how about|aur\s+unka|aur\s+uska)\b/i.test(q)) {
+    return true;
+  }
+
+  return false;
 }
 
 /**
@@ -70,13 +85,15 @@ export function detectUserCorrection(query = "", currentTopic = null) {
   const clean = String(query || "").trim();
   const lower = clean.toLowerCase();
 
-  // 1. Entity correction: "No, not that pilot. The Air India pilot.", "No, I mean Pilot Y", "Actually I meant Python not Java"
+  // 1. Entity correction: "No, not that pilot. The Air India pilot.", "No, that's wrong, the CM is Sukhvinder Singh Sukhu", "No I meant Python"
   const entityCorrectionRegexes = [
-    /^(?:no|nah|nahi|nope)[,.\s]+(?:not\s+(?:that|the)\s+([a-zA-Z0-9\s]+?)[,.\s]+)?(?:the\s+|i mean\s+|mera matlab\s+|it was\s+|actually\s+)([a-zA-Z0-9\s]+)/i,
-    /^(?:no|nah|nahi)[,.\s]+(?:i mean|mera matlab|i am talking about)\s+([a-zA-Z0-9\s]+)/i,
+    /^(?:no|nah|nahi|nope)[,.\s]+(?:that's\s+wrong|that\s+is\s+wrong|galat\s+hai)[,.\s]+(?:the\s+)?([a-zA-Z0-9\s]+?)\s+(?:is|hai|tha)\s+([a-zA-Z0-9\s]+)/i,
+    /^(?:no|nah|nahi|nope)[,.\s]+(?:not\s+(?:that|the)\s+([a-zA-Z0-9\s]+?)[,.\s]+)?(?:the\s+|i mean\s+|i meant\s+|mera matlab\s+|it was\s+|it is\s+|actually\s+)([a-zA-Z0-9\s]+)/i,
+    /^(?:no|nah|nahi|nope)[,.\s]+(?:i\s+mean|i\s+meant|mera\s+matlab|i\s+am\s+talking\s+about|i'm\s+talking\s+about)\s+([a-zA-Z0-9\s]+)/i,
     /^(?:actually|in fact)[,.\s]+(?:i (?:mean|meant)|it (?:was|is))\s+([a-zA-Z0-9\s]+)/i,
-    /^(?:not\s+(?:that|the)\s+([a-zA-Z0-9\s]+?)[,.\s]+(?:the|i mean|but)\s+([a-zA-Z0-9\s]+))/i,
+    /^(?:not\s+(?:that|the)\s+([a-zA-Z0-9\s]+?)[,.\s]+(?:the|i mean|i meant|but)\s+([a-zA-Z0-9\s]+))/i,
     /^(?:no,\s*not\s+([a-zA-Z0-9\s]+?)\.\s*(?:the\s+)?([a-zA-Z0-9\s]+))/i,
+    /^(?:galat\s+hai|wrong)[,.\s]+(?:the\s+)?([a-zA-Z0-9\s]+?)\s+(?:is|hai|tha)\s+([a-zA-Z0-9\s]+)/i,
   ];
 
   for (const regex of entityCorrectionRegexes) {
@@ -94,9 +111,9 @@ export function detectUserCorrection(query = "", currentTopic = null) {
     }
   }
 
-  // 2. Fact/Claim dispute & Conversational Challenges: "No, that's not what happened", "WTF man who is the cm", "Are you sure?", "Wrong answer"
+  // 2. Fact/Claim dispute & Conversational Challenges: "No, that's not what happened", "WTF man who is the cm", "Are you sure?", "Wrong answer", "No, that's wrong"
   const isDirectDisputeOrChallenge =
-    /^(?:no|nah|nahi)[,.\s]+(?:that's not what happened|that is not what happened|aisa nahi hua tha|not true|that is wrong|galat hai|you are wrong)\b/i.test(lower) ||
+    /^(?:no|nah|nahi)[,.\s]+(?:that's not what happened|that is not what happened|that's wrong|that is wrong|aisa nahi hua tha|not true|galat hai|you are wrong|that is incorrect)\b/i.test(lower) ||
     /\b(?:wtf|what the heck|what the fuck|are you sure|are u sure|wrong answer|that answer is wrong|that is incorrect|galat bol rahe ho|galat hai|bilkul galat|ye galat hai|pakka pata hai|really\?)\b/i.test(lower);
 
   if (isDirectDisputeOrChallenge) {
@@ -134,42 +151,62 @@ export function resolveTopicContinuity(query = "", topicState = null, history = 
   let confidence = topicState?.topicConfidence || 0;
 
   if (!currentTopic && Array.isArray(history) && history.length > 0) {
-    // Extract entity/topic from immediate prior user turn
     const priorTurns = history.slice(-6).reverse();
+
+    // 1a. Try extracting prominent named entities from prior assistant answer first
     for (const turn of priorTurns) {
-      if (turn.role && turn.role !== "user") continue;
-      const priorText = turn.text || turn.user || turn.query || turn.content || "";
-      if (priorText && typeof priorText === "string") {
-        const lowerPrior = priorText.toLowerCase();
-        // Check for recognized major topics in prior turns
-        if (/\b(gandhi|gandhi-irwin|gandhi irwin)\b/i.test(lowerPrior)) {
-          currentTopic = "Gandhi-Irwin Pact";
-          canonicalTopic = "Gandhi-Irwin Pact 1931";
-          confidence = 0.95;
+      if (turn.role === "assistant" || turn.sender === "assistant") {
+        const text = String(turn.text || turn.content || "").trim();
+        const leadingPerson = text.match(/^([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,3})\s+(?:is|was|has been|serves as)\b/);
+        if (leadingPerson && leadingPerson[1]) {
+          currentTopic = leadingPerson[1];
+          canonicalTopic = leadingPerson[1];
+          confidence = 0.92;
           break;
-        } else if (/\b(pilot|indian pilot|stabbing|flight)\b/i.test(lowerPrior)) {
-          currentTopic = "Indian pilot viral incident";
-          canonicalTopic = "Indian pilot viral incident";
-          confidence = 0.90;
-          break;
-        } else if (/\b(webrtc|websocket|jitter)\b/i.test(lowerPrior)) {
-          currentTopic = "WebRTC audio jitter";
-          canonicalTopic = "WebRTC audio jitter buffer";
-          confidence = 0.95;
-          break;
-        } else if (/\b(ww2|world war)\b/i.test(lowerPrior)) {
-          currentTopic = "World War II casualties";
-          canonicalTopic = "World War II casualties and Chinese casualties";
-          confidence = 0.90;
-          break;
-        } else {
-          // Dynamic topic fallback from prior user text
-          const cleanedPrior = priorText.replace(/[^\w\s]/g, " ").trim();
-          if (cleanedPrior.length > 5) {
-            currentTopic = cleanedPrior;
-            canonicalTopic = cleanedPrior;
-            confidence = 0.80;
+        }
+      }
+    }
+
+    // 1b. If not found, extract from prior user turn
+    if (!currentTopic) {
+      for (const turn of priorTurns) {
+        if (turn.role && turn.role !== "user" && turn.sender !== "user") continue;
+        const priorText = turn.text || turn.user || turn.query || turn.content || "";
+        if (priorText && typeof priorText === "string") {
+          const lowerPrior = priorText.toLowerCase();
+          // Check for recognized major topics in prior turns
+          if (/\b(gandhi|gandhi-irwin|gandhi irwin)\b/i.test(lowerPrior)) {
+            currentTopic = "Gandhi-Irwin Pact";
+            canonicalTopic = "Gandhi-Irwin Pact 1931";
+            confidence = 0.95;
             break;
+          } else if (/\b(pilot|indian pilot|stabbing|flight)\b/i.test(lowerPrior)) {
+            currentTopic = "Indian pilot viral incident";
+            canonicalTopic = "Indian pilot viral incident";
+            confidence = 0.90;
+            break;
+          } else if (/\b(webrtc|websocket|jitter)\b/i.test(lowerPrior)) {
+            currentTopic = "WebRTC audio jitter";
+            canonicalTopic = "WebRTC audio jitter buffer";
+            confidence = 0.95;
+            break;
+          } else if (/\b(ww2|world war)\b/i.test(lowerPrior)) {
+            currentTopic = "World War II casualties";
+            canonicalTopic = "World War II casualties and Chinese casualties";
+            confidence = 0.90;
+            break;
+          } else {
+            // Dynamic topic fallback from prior user text
+            const cleanedPrior = priorText
+              .replace(/^(?:who\s+is|who\s+was|what\s+is|what\s+was|tell\s+me\s+about|can\s+you\s+tell\s+me\s+about|batao|kya\s+hai|kaun\s+hai)\s+(?:the\s+)?/i, "")
+              .replace(/[^\w\s]/g, " ")
+              .trim();
+            if (cleanedPrior.length > 3) {
+              currentTopic = cleanedPrior;
+              canonicalTopic = cleanedPrior;
+              confidence = 0.85;
+              break;
+            }
           }
         }
       }

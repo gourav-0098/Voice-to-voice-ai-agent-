@@ -20,6 +20,8 @@ import { generateEdgeSpeech } from "../services/edgeTtsService.js";
 import { runThinkingLoop } from "../services/thinkingEngineService.js";
 import { classifyResearchIntent, RESEARCH_INTENTS } from "../services/research/researchIntentClassifier.js";
 import { toolRouter } from "../tools/toolRouter.js";
+import { resolveTopicContinuity } from "../services/research/researchTopicMemory.js";
+import { detectPersistentLanguage } from "../services/aiService.js";
 
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
@@ -268,8 +270,38 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
       return;
     }
 
-    // 1. Fast Deterministic Query Intelligence Router (< 2ms)
-    const route = routeQuery(userText, { persona: selectedPersona, historyLength: (req.body.history || []).length });
+    // 1. Normalize Multi-Turn Client History
+    const rawClientHistory = Array.isArray(req.body.history) ? req.body.history.slice(-8) : [];
+    const clientHistory = rawClientHistory.length > 0
+      ? rawClientHistory.map((h) => ({
+          role: h.role === "assistant" || h.sender === "assistant" || h.sender === "model" ? "assistant" : "user",
+          text: String(h.text || h.content || "").replace(/[*#`_~[\]]/g, "").slice(0, 1500),
+        })).filter((h) => h.text.trim().length > 0)
+      : [];
+
+    // 2. Resolve Multi-Turn Topic Continuity, Follow-Ups, and User Corrections (< 1ms)
+    const topicResolution = resolveTopicContinuity(userText, req.body.topicState || null, clientHistory);
+    const effectiveText = topicResolution.resolvedQuery || userText;
+
+    if (topicResolution.requiresClarification && topicResolution.clarificationPrompt) {
+      sendEvent("token", { token: topicResolution.clarificationPrompt });
+      sendEvent("done", {
+        status: "SUCCESS",
+        reply: topicResolution.clarificationPrompt,
+        firstAudioTimeMs: Date.now() - startTotal,
+        totalLatencyMs: Date.now() - startTotal,
+        sentenceCount: 1,
+        quota,
+        isGuest,
+      });
+      res.end();
+      return;
+    }
+
+    const preferredLanguage = detectPersistentLanguage(userText, clientHistory);
+
+    // 3. Fast Deterministic Query Intelligence Router (< 2ms)
+    const route = routeQuery(effectiveText, { persona: selectedPersona, historyLength: clientHistory.length });
     console.log(`🧭 [SSE ROUTE] Intent: ${route.intent} | Mode: ${route.mode} | NeedsRAG: ${route.needsRag} | NeedsLiveSearch: ${route.needsLiveSearch} (${route.routerLatencyMs}ms)`);
 
     const explicitMode = req.body?.mode ? String(req.body.mode).toUpperCase() : (req.body?.thinkingMode !== undefined ? (req.body.thinkingMode ? "THINKING" : "FAST") : null);
@@ -277,33 +309,36 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
     const thinkingLevel = req.body?.thinkingLevel || "STANDARD";
     const selectedMode = explicitMode ? (explicitMode === "THINKING" ? "SEARCH" : explicitMode) : (route.mode === "DEEP" ? "SEARCH" : "FAST");
 
-    const intentInfo = classifyResearchIntent(userText);
-    const deterministicRoute = toolRouter.route(userText);
+    const intentInfo = classifyResearchIntent(effectiveText);
+    const deterministicRoute = toolRouter.route(effectiveText);
     const isControlOrCapability =
       intentInfo.intent === RESEARCH_INTENTS.CONVERSATIONAL_CONTROL ||
       intentInfo.intent === RESEARCH_INTENTS.CAPABILITY_INQUIRY;
 
     const isHighEffort = effort === "HIGH" || effort === "MAX";
-    const isDeepQuery = userText.length > 150 || /design|architect|implement|analyze|synthesize|compare|evaluate|debug|refactor|blueprint|roadmap|report|code|words/i.test(userText);
+    const isDeepQuery = effectiveText.length > 150 || /design|architect|implement|analyze|synthesize|compare|evaluate|debug|refactor|blueprint|roadmap|report|code|words/i.test(effectiveText);
+
+    // Conversational small-talk/banter bypasses expensive search loops even in SEARCH mode
+    const isPureChitchat = route.intent === "CHIT_CHAT" && !route.needsLiveSearch && !route.needsRag;
 
     const shouldUseThinkingLoop =
-      selectedMode === "SEARCH" ||
+      !isPureChitchat &&
+      (selectedMode === "SEARCH" ||
       isHighEffort ||
       (selectedMode !== "FAST" && isDeepQuery) ||
       deterministicRoute.shouldRoute ||
-      isControlOrCapability;
+      isControlOrCapability);
 
     // Autonomous Search Mode or Deterministic Fast-Path / High-Effort Reasoning
     if (shouldUseThinkingLoop) {
-      console.log(`🔍 [SSE STREAM] Thinking Loop Activated (Mode: ${selectedMode}, Effort: ${effort}) for: "${userText.slice(0, 50)}"`);
+      console.log(`🔍 [SSE STREAM] Thinking Loop Activated (Mode: ${selectedMode}, Effort: ${effort}) for: "${effectiveText.slice(0, 50)}"`);
       sendEvent("mode", { mode: selectedMode === "SEARCH" ? "SEARCH" : "FAST", title: "Thinking Loop Activated" });
 
-      const clientHist = Array.isArray(req.body.history) ? req.body.history.slice(-8) : [];
       const thinkingResult = await runThinkingLoop({
-        query: userText,
+        query: effectiveText,
         persona: selectedPersona,
         voiceModel: selectedVoiceModel,
-        history: clientHist,
+        history: clientHistory,
         forceGroq: isGuest,
         mode: selectedMode,
         effort,
@@ -404,28 +439,21 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
     let liveWebResult = null;
     let evidencePack = null;
 
-    const rawClientHistory = Array.isArray(req.body.history) ? req.body.history.slice(-8) : [];
-    const clientHistory = rawClientHistory.length > 0
-      ? rawClientHistory.map((h) => ({
-          role: h.role === "assistant" || h.sender === "assistant" || h.sender === "model" ? "assistant" : "user",
-          text: String(h.text || h.content || "").replace(/[*#`_~[\]]/g, "").slice(0, 1500),
-        })).filter((h) => h.text.trim().length > 0)
-      : null;
     const retrievalTasks = [];
 
-    // History retrieval (only if user._id is present)
-    retrievalTasks.push((clientHistory || !user?._id) ? Promise.resolve([]) : Conversation.getRecentTurns(user._id, 8).catch(() => []));
+    // History retrieval (only if user._id is present and client history not provided)
+    retrievalTasks.push((clientHistory && clientHistory.length > 0 || !user?._id) ? Promise.resolve([]) : Conversation.getRecentTurns(user._id, 8).catch(() => []));
 
     // Memory retrieval (strictly scoped to authenticated user._id, never for guests)
     if ((route.intent === "MEMORY" || route.needsRag) && user?._id) {
-      retrievalTasks.push(memoryService.searchUserMemory(userText, String(user._id), 2).catch(() => []));
+      retrievalTasks.push(memoryService.searchUserMemory(effectiveText, String(user._id), 2).catch(() => []));
     } else {
       retrievalTasks.push(Promise.resolve([]));
     }
 
     // Qdrant RAG Grounding
     if (route.needsRag) {
-      retrievalTasks.push(adaptiveRagService.getPersonaGrounding(userText, selectedPersona).catch(() => ({ contextPrompt: "", ragSource: null })));
+      retrievalTasks.push(adaptiveRagService.getPersonaGrounding(effectiveText, selectedPersona).catch(() => ({ contextPrompt: "", ragSource: null })));
     } else {
       retrievalTasks.push(Promise.resolve({ contextPrompt: "", ragSource: null }));
     }
@@ -434,8 +462,8 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
     if (route.needsLiveSearch) {
       retrievalTasks.push(
         typeof toolService.searchWebDetailed === "function"
-          ? toolService.searchWebDetailed(userText).catch(() => null)
-          : toolService.webSearch(userText).then((res) => ({ text: res, results: [] })).catch(() => null)
+          ? toolService.searchWebDetailed(effectiveText).catch(() => null)
+          : toolService.webSearch(effectiveText).then((res) => ({ text: res, results: [] })).catch(() => null)
       );
     } else {
       retrievalTasks.push(Promise.resolve(null));
@@ -455,7 +483,7 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
           ? liveWebResult.results
           : [{ text: liveWebResult.text || liveWebResult, title: "Live Web Search" }];
         evidencePack = buildEvidencePack({
-          query: userText,
+          query: effectiveText,
           topic: route.detectedTopic,
           qdrantResults: adaptiveRag.evidence || (adaptiveRag.groundingDetails ? [adaptiveRag.groundingDetails] : []),
           discourseResults: adaptiveRag.discourse || [],
@@ -470,7 +498,7 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
         ? liveWebResult.results
         : [{ text: liveWebResult.text || liveWebResult, title: "Live Web Search" }];
       evidencePack = buildEvidencePack({
-        query: userText,
+        query: effectiveText,
         topic: route.detectedTopic,
         qdrantResults: [],
         webResults: webItems,
@@ -478,11 +506,11 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
       });
     }
 
-    const recentHistory = clientHistory || dbHistory;
+    const recentHistory = (clientHistory && clientHistory.length > 0) ? clientHistory : dbHistory;
 
     // Real-Time Fact-Check & Rhetorical Fallacy Analysis
     const factCheck = await factCheckService.analyzeTurnFactCheck({
-      query: userText,
+      query: effectiveText,
       evidencePack,
       qdrantResults: adaptiveRag?.evidence || (adaptiveRag?.groundingDetails ? [adaptiveRag.groundingDetails] : []),
     });
@@ -508,8 +536,15 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
           intent: route.intent,
           isFactual: Boolean(route.isFactual ?? (route.intent === "FACTUAL_INQUIRY")),
           isVoice: isSpokenResponse,
+          preferredLanguage,
+          isCorrection: Boolean(topicResolution.isCorrection),
+          invalidatedTopic: topicResolution.invalidatedTopic,
         })
       : DEFAULT_SYSTEM_INSTRUCTION;
+
+    if (route.needsLiveSearch && (!evidencePack || (!evidencePack.topEvidence?.length && !evidencePack.topDiscourse?.length))) {
+      dynamicInstruction += `\n\n[WEB SEARCH NOTICE]:\nLive web search was executed for "${effectiveText}", but returned no verified external records. State honestly that verified live records could not be found, or answer cautiously while noting the lack of live sources.\n`;
+    }
 
     if (evidencePack && evidencePack.spokenEvidenceContext) {
       dynamicInstruction += `\n\n${evidencePack.spokenEvidenceContext}`;
@@ -707,6 +742,25 @@ router.post("/", voiceLimiter, optionalVerifyToken, async (req, res) => {
       }
     }
 
+    // 2b. Resolve Multi-Turn Topic Continuity, Follow-Ups, and User Corrections (< 1ms)
+    const topicResolution = resolveTopicContinuity(prompt, req.body.topicState || null, recentHistory);
+    const effectivePrompt = topicResolution.resolvedQuery || prompt;
+
+    if (topicResolution.requiresClarification && topicResolution.clarificationPrompt) {
+      return res.json({
+        status: "success",
+        reply: topicResolution.clarificationPrompt,
+        provider: "topic_memory",
+        model: "Instant Clarification",
+        aiLatencyMs: 1,
+        audio: null,
+        userText: prompt,
+        persona: selectedPersona,
+      });
+    }
+
+    const preferredLanguage = detectPersistentLanguage(prompt, recentHistory);
+
     // 3. Persona-Adaptive RAG Grounding + Long-term user memories
     console.log(`📍 [VOICE CHECKPOINT 5] Running Adaptive RAG for persona "${selectedPersona}"...`);
 
@@ -715,8 +769,8 @@ router.post("/", voiceLimiter, optionalVerifyToken, async (req, res) => {
 
     try {
       const [personalMemoriesResult, adaptiveRagResult] = await Promise.allSettled([
-        user?._id ? memoryService.searchUserMemory(prompt, String(user._id), 2) : Promise.resolve([]),
-        adaptiveRagService.getPersonaGrounding(prompt, selectedPersona),
+        user?._id ? memoryService.searchUserMemory(effectivePrompt, String(user._id), 2) : Promise.resolve([]),
+        adaptiveRagService.getPersonaGrounding(effectivePrompt, selectedPersona),
       ]);
 
       if (personalMemoriesResult.status === "fulfilled" && Array.isArray(personalMemoriesResult.value)) {
@@ -739,7 +793,7 @@ router.post("/", voiceLimiter, optionalVerifyToken, async (req, res) => {
     const isSpokenResponse = req.body?.isVoice !== undefined
       ? Boolean(req.body.isVoice)
       : !Boolean(req.body?.textOnly);
-    const route = routeQuery(prompt, { persona: selectedPersona, historyLength: recentHistory.length });
+    const route = routeQuery(effectivePrompt, { persona: selectedPersona, historyLength: recentHistory.length });
 
     let dynamicInstruction = typeof aiService.getSystemInstruction === "function" 
       ? aiService.getSystemInstruction(selectedPersona, selectedVoice, {
@@ -749,6 +803,9 @@ router.post("/", voiceLimiter, optionalVerifyToken, async (req, res) => {
           intent: route.intent,
           isFactual: Boolean(route.isFactual),
           isVoice: isSpokenResponse,
+          preferredLanguage,
+          isCorrection: Boolean(topicResolution.isCorrection),
+          invalidatedTopic: topicResolution.invalidatedTopic,
         })
       : DEFAULT_SYSTEM_INSTRUCTION;
 

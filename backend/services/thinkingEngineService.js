@@ -871,7 +871,25 @@ export async function runThinkingLoop({
       toolRes = { ok: false, voiceSummary: `Tool error: ${err.message}` };
     }
 
-    const obsSummary = toolRes.voiceSummary || (toolRes.data ? JSON.stringify(toolRes.data) : "Executed");
+    const isToolFailure = toolRes.ok === false || (toolRes.data && toolRes.data.error);
+    let obsSummary = toolRes.voiceSummary || (toolRes.data ? JSON.stringify(toolRes.data) : "Executed");
+    let recoveryMandate = "";
+    if (isToolFailure) {
+      if (directTool === "calculator") {
+        obsSummary = "Unable to compute mathematical expression due to syntax or numerical constraints.";
+        recoveryMandate = "- Clarify politely in your active persona that the mathematical calculation could not be evaluated directly, and invite the user to state the numbers clearly.";
+      } else if (directTool === "weather") {
+        obsSummary = `Weather data currently unavailable for "${directArgs.location || "requested location"}".`;
+        recoveryMandate = `- Explain in a friendly persona-appropriate sentence that live weather records for "${directArgs.location || "that location"}" could not be retrieved, and suggest trying a nearby major city.`;
+      } else if (directTool === "stock_market") {
+        obsSummary = `Market data currently unavailable for "${directArgs.symbol || "requested asset"}".`;
+        recoveryMandate = `- Explain in a friendly persona-appropriate sentence that live market feeds for "${directArgs.symbol || "that symbol"}" are currently unreachable.`;
+      } else {
+        obsSummary = `Tool data unavailable for ${directTool}.`;
+        recoveryMandate = "- Explain politely and in character that live information could not be retrieved for this request right now.";
+      }
+    }
+
     recordStep({
       phase: "TOOL_OBSERVATION",
       title: `Result from ${directTool}`,
@@ -893,21 +911,30 @@ export async function runThinkingLoop({
 Observation: "${obsSummary}"
 
 [DIRECT OBSERVATION MANDATE]:
-- Answer the user's question directly using the verified observation above while staying true to your active persona and voice style.
+${recoveryMandate ? recoveryMandate : "- Answer the user's question directly using the verified observation above while staying true to your active persona and voice style."}
 - Do NOT output toolcode, python syntax, or internal reasoning text.`;
+
+    const historyMessages = (Array.isArray(history) ? history.slice(-4) : [])
+      .map((h) => ({
+        role: (h.role === "assistant" || h.sender === "assistant") ? "assistant" : "user",
+        content: (h.text || h.content || "").replace(/[*#`_~[\]]/g, "").trim(),
+      }))
+      .filter((m) => m.content.length > 0);
 
     let finalAnswer = "";
     try {
       const fastAi = await modelCaller({
         systemPrompt: fastSystemPrompt,
-        messages: [{ role: "user", content: fastSynthPrompt }],
+        messages: [...historyMessages, { role: "user", content: fastSynthPrompt }],
         tier: "FAST",
         forceGroq,
         temperature: 0.2,
       });
       finalAnswer = fastAi.reply.replace(/[*#`_~[\]]/g, "").trim();
     } catch (_) {
-      finalAnswer = obsSummary;
+      finalAnswer = isToolFailure
+        ? "I could not retrieve live data for that request right now. Please try again or check the details."
+        : obsSummary;
     }
 
     const totalDurationMs = Math.round(performance.now() - t0);
@@ -1006,11 +1033,18 @@ Do NOT search the web or cite external websites.`;
 
     const convSystemPrompt = `${baseConvPrompt}\n\n${convDirective}`;
 
+    const convHistoryMessages = (Array.isArray(history) ? history.slice(-4) : [])
+      .map((h) => ({
+        role: (h.role === "assistant" || h.sender === "assistant") ? "assistant" : "user",
+        content: (h.text || h.content || "").replace(/[*#`_~[\]]/g, "").trim(),
+      }))
+      .filter((m) => m.content.length > 0);
+
     let directReply = "";
     try {
       const convAi = await modelCaller({
         systemPrompt: convSystemPrompt,
-        messages: [{ role: "user", content: query }],
+        messages: [...convHistoryMessages, { role: "user", content: query }],
         tier: "FAST",
         forceGroq,
         temperature: isControl || isCapability ? 0.3 : (isVoice ? 0.8 : 0.7),
@@ -1437,11 +1471,18 @@ User Query: "${effectiveQuery}"`;
         }
       } else {
         try {
+          const synthHistoryMessages = (Array.isArray(history) ? history.slice(-4) : [])
+            .map((h) => ({
+              role: (h.role === "assistant" || h.sender === "assistant") ? "assistant" : "user",
+              content: (h.text || h.content || "").replace(/[*#`_~[\]]/g, "").trim(),
+            }))
+            .filter((m) => m.content.length > 0);
+
           const synthAi = await modelCaller({
             systemPrompt: isLongFormSearch
               ? "You are Chatly, an intelligent research and intelligence AI delivering authoritative, comprehensive, verified reports with clean GitHub-flavored markdown. Cover all requested facets thoroughly."
               : "You are Chatly, an intelligent conversational AI delivering accurate, verified conclusions directly. Never output toolcode, python, or promises to search.",
-            messages: [{ role: "user", content: synthesisPrompt }],
+            messages: [...synthHistoryMessages, { role: "user", content: synthesisPrompt }],
             tier: synthesisTier,
             forceGroq: isLongFormSearch ? false : forceGroq,
             temperature: isVoice ? 0.35 : 0.2,
