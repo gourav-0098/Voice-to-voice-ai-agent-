@@ -20,6 +20,7 @@ import { toolRegistry } from "../tools/toolRegistry.js";
 import { ToolRouter } from "../tools/toolRouter.js";
 import { systemSettingsService } from "./systemSettingsService.js";
 import aiService from "./aiService.js";
+import { routeQuery } from "./queryRouter.js";
 import { classifyResearchIntent, RESEARCH_INTENTS } from "./research/researchIntentClassifier.js";
 import { executeAdaptiveResearch } from "./research/researchOrchestrator.js";
 import { queryNeedsRewrite, rewriteQueryForSearch, buildSearchRecoveryQuery } from "./research/researchQueryPlanner.js";
@@ -716,7 +717,13 @@ export async function runThinkingLoop({
   effort,
   thinkingLevel,
   thinkingMode,
+  isVoice = false,
+  intensityLevel = null,
+  intensityLabel = null,
+  intent = null,
+  isFactual = null,
   signal = null,
+  modelCaller = callCognitiveModel,
   onStep = () => {},
 }) {
   const t0 = performance.now();
@@ -725,6 +732,43 @@ export async function runThinkingLoop({
   const normMode = mode ? normalizeMode(mode) : (thinkingMode !== undefined ? (thinkingMode ? MODES.SEARCH : MODES.FAST) : MODES.SEARCH);
   const normEffort = normalizeEffort(effort);
   const budget = getExecutionBudget({ mode: normMode, effort: normEffort, query: query || "" });
+
+  const fallbackRoute = (intensityLevel === null || !intensityLabel || isFactual === null)
+    ? routeQuery(query, { persona, historyLength: Array.isArray(history) ? history.length : 0 })
+    : null;
+  const resolvedIntensityLevel = intensityLevel !== null && intensityLevel !== undefined
+    ? intensityLevel
+    : (fallbackRoute?.intensityLevel ?? 0);
+  const resolvedIntensityLabel = intensityLabel || fallbackRoute?.intensityLabel || "CASUAL_FRIEND";
+  const resolvedIntent = intent || fallbackRoute?.intent || "";
+  const resolvedIsFactual = isFactual !== null && isFactual !== undefined
+    ? Boolean(isFactual)
+    : Boolean(fallbackRoute?.isFactual);
+
+  /**
+   * Builds a persona-preserving system prompt for conversational/spoken exits,
+   * reusing aiService.getSystemInstruction without invoking raw tool-call prompts.
+   */
+  const buildPersonaSystemPrompt = ({
+    factual = resolvedIsFactual,
+    intentOverride = resolvedIntent,
+    voiceOverride = isVoice,
+  } = {}) => {
+    const raw = typeof aiService.getSystemInstruction === "function"
+      ? aiService.getSystemInstruction(persona, voiceModel, {
+          intensityLevel: resolvedIntensityLevel,
+          intensityLabel: resolvedIntensityLabel,
+          recentHistory: history,
+          intent: intentOverride,
+          isFactual: factual,
+          isVoice: Boolean(voiceOverride),
+        })
+      : "You are Chatly, an intelligent conversational voice AI.";
+    return raw
+      .replace(/\[MANDATORY TOOL RULES\]:[\s\S]*?(?=\[(?:STRICT|RESPONSE|EVIDENCE|FACTUAL|PERSONA))/i, "")
+      .replace(/If the user asks.*?invoke the.*?tool\./gi, "")
+      .trim();
+  };
 
   const recordStep = (stepObj) => {
     const elapsedMs = Math.round(performance.now() - t0);
@@ -844,19 +888,18 @@ export async function runThinkingLoop({
       status: "in_progress",
     });
 
-    const fastSynthPrompt = `You are Chatly, an ultra-fast conversational voice AI.
-Answer the user's question directly in 1 short spoken sentence using the calculated/retrieved observation.
-Question: "${query}"
+    const fastSystemPrompt = buildPersonaSystemPrompt({ factual: true });
+    const fastSynthPrompt = `Question: "${query}"
 Observation: "${obsSummary}"
 
-MANDATE:
-- Return ONLY the direct spoken answer.
-- DO NOT lecture or output reasoning text.`;
+[DIRECT OBSERVATION MANDATE]:
+- Answer the user's question directly using the verified observation above while staying true to your active persona and voice style.
+- Do NOT output toolcode, python syntax, or internal reasoning text.`;
 
     let finalAnswer = "";
     try {
-      const fastAi = await callCognitiveModel({
-        systemPrompt: "You are a concise conversational voice AI. Give direct 1-sentence answers.",
+      const fastAi = await modelCaller({
+        systemPrompt: fastSystemPrompt,
         messages: [{ role: "user", content: fastSynthPrompt }],
         tier: "FAST",
         forceGroq,
@@ -924,35 +967,48 @@ MANDATE:
 
     const isHinglishQuery = /\b(kya|kaise|haal|badhiya|namaste|batao|hoon|hai|ho|main|tum|aap)\b/i.test(query);
 
-    let convSystemPrompt = `You are Chatly, a warm, charismatic, and concise voice AI assistant.
-Speak naturally and warmly to human ears in 1 to 2 short, expressive conversational sentences.
-${isHinglishQuery ? "The user greeted in Hindi/Hinglish. Respond in natural, polite Hinglish using the Latin alphabet." : "Respond in warm, natural English."}
+    const baseConvPrompt = buildPersonaSystemPrompt({
+      factual: false,
+      intentOverride: isControl
+        ? RESEARCH_INTENTS.CONVERSATIONAL_CONTROL
+        : isCapability
+          ? RESEARCH_INTENTS.CAPABILITY_INQUIRY
+          : resolvedIntent,
+    });
+
+    let convDirective = `[DIRECT CONVERSATION TASK]:
+Speak naturally to human ears in 1 to 2 short, expressive conversational sentences in your active persona.
+${isHinglishQuery ? "The user wrote in Hindi/Hinglish. Respond in natural Hinglish using the Latin alphabet (never Devanagari)." : "The user wrote in English. Respond in natural English (staying true to your persona without forcing Hinglish)."}
 Do NOT output tool calls, search promises, brackets, or emojis.`;
 
     if (isControl) {
       const targetLang = intentInfo.control?.language || "english";
       if (targetLang === "english") {
-        convSystemPrompt = `You are Chatly. The user asked you to talk/speak in English.
-Acknowledge the switch politely and warmly in 1 short spoken English sentence (e.g. "Sure, I'll speak with you in English from now on! How can I help you today?").
+        convDirective = `[CONVERSATIONAL CONTROL TASK]:
+The user asked you to talk/speak in English.
+Acknowledge the switch in 1 short spoken English sentence in your active persona (e.g. "Sure, I'll speak with you in English from now on! How can I help you today?").
 Do NOT use tools or search.`;
       } else {
-        convSystemPrompt = `You are Chatly. The user asked you to talk/speak in Hindi/Hinglish.
-Acknowledge the switch warmly in 1 short spoken Hinglish sentence in Latin script (e.g. "Bilkul, ab se hum Hindi mein baat karenge! Bataiye, main aapki kya madad kar sakta hoon?").
+        convDirective = `[CONVERSATIONAL CONTROL TASK]:
+The user asked you to talk/speak in Hindi/Hinglish.
+Acknowledge the switch in 1 short spoken Hinglish sentence in Latin script in your active persona (e.g. "Bilkul, ab se hum Hindi mein baat karenge! Bataiye, main aapki kya madad kar sakta hoon?").
 Do NOT use tools or search.`;
       }
     } else if (isCapability) {
-      convSystemPrompt = `You are Chatly, a real-time voice-to-voice conversational AI assistant.
-Summarize your actual verified capabilities directly in 1 to 2 concise spoken sentences:
+      convDirective = `[APPLICATION CAPABILITIES TASK]:
+Summarize your actual verified capabilities directly in 1 to 2 concise spoken sentences while staying in your active persona:
 - Real-time speech-to-speech voice conversations in English, Hindi, and Hinglish.
 - Fast deterministic answers for live weather, math calculations, exact time/date, stock prices, and currency conversion.
 - Live web research, news synthesis, and evidence-grounded fact checking when needed.
-${isHinglishQuery ? "Respond in clear, natural Hinglish using the Latin alphabet." : "Respond in clear, natural English."}
+${isHinglishQuery ? "Respond in clear, natural Hinglish using the Latin alphabet (never Devanagari)." : "Respond in clear, natural English."}
 Do NOT search the web or cite external websites.`;
     }
 
+    const convSystemPrompt = `${baseConvPrompt}\n\n${convDirective}`;
+
     let directReply = "";
     try {
-      const convAi = await callCognitiveModel({
+      const convAi = await modelCaller({
         systemPrompt: convSystemPrompt,
         messages: [{ role: "user", content: query }],
         tier: "FAST",
@@ -1038,20 +1094,23 @@ Do NOT search the web or cite external websites.`;
         budget.effort === EFFORT_LEVELS.MAX ||
         budget.effort === EFFORT_LEVELS.HIGH;
 
-      const fastPrompt = isLongFormFast
-        ? `You are Chatly, an advanced technical intelligence and systems AI.\nDeliver an in-depth, comprehensive, structured response thoroughly addressing all requested components, constraints, complete code implementations, and trade-offs.\nQuestion: "${effectiveQuery}"`
-        : `You are Chatly, an intelligent AI assistant.\nAnswer the user's question directly, accurately, and with appropriate conciseness.\nQuestion: "${effectiveQuery}"`;
+      const isExplicitTechnicalReport = /\b(code|coding|multi-file|architecture|blueprint|roadmap|report|2000 words)\b/i.test(effectiveQuery);
+      const usePersonaFastPrompt = !isLongFormFast || (Boolean(isVoice) && !isExplicitTechnicalReport);
 
-      const fastSystemPrompt = isLongFormFast
-        ? "You are Chatly, an advanced systems and architecture AI. Provide an exhaustive, technically rigorous, multi-section response covering every requested dimension, edge case, and trade-off in full depth with clean GitHub-flavored markdown (headers, bullet points, tables, and fenced code blocks where helpful)."
-        : "You are Chatly, an intelligent AI assistant. Provide direct, accurate, and helpful answers. Be concise for simple factual inquiries, and appropriately detailed when explanation is required.";
+      const fastPrompt = usePersonaFastPrompt
+        ? effectiveQuery
+        : `You are Chatly, an advanced technical intelligence and systems AI.\nDeliver an in-depth, comprehensive, structured response thoroughly addressing all requested components, constraints, complete code implementations, and trade-offs.\nQuestion: "${effectiveQuery}"`;
+
+      const fastSystemPrompt = usePersonaFastPrompt
+        ? buildPersonaSystemPrompt({ factual: resolvedIsFactual })
+        : "You are Chatly, an advanced systems and architecture AI. Provide an exhaustive, technically rigorous, multi-section response covering every requested dimension, edge case, and trade-off in full depth with clean GitHub-flavored markdown (headers, bullet points, tables, and fenced code blocks where helpful).";
 
       const effectiveFastTokens = isLongFormFast
         ? Math.max(budget.responseBudgetTokens, 4000)
         : budget.responseBudgetTokens;
 
       try {
-        const fastAi = await callCognitiveModel({
+        const fastAi = await modelCaller({
           systemPrompt: fastSystemPrompt,
           messages: [{ role: "user", content: fastPrompt }],
           tier: budget.modelTier,
@@ -1092,10 +1151,11 @@ Do NOT search the web or cite external websites.`;
         status: "in_progress",
       });
 
-      const synthPrompt = `Question: "${effectiveQuery}"\nObservation: "${obsSummary}"\nAnswer the user directly in 1 short spoken sentence.`;
+      const synthSystemPrompt = buildPersonaSystemPrompt({ factual: true });
+      const synthPrompt = `Question: "${effectiveQuery}"\nObservation: "${obsSummary}"\nAnswer the user directly using the verified observation above while preserving your active persona and voice style. Do not output toolcode or raw citations.`;
       try {
-        const synthAi = await callCognitiveModel({
-          systemPrompt: "You are Chatly, an ultra-fast conversational voice AI. Give direct 1-sentence answers without toolcode or citations.",
+        const synthAi = await modelCaller({
+          systemPrompt: synthSystemPrompt,
           messages: [{ role: "user", content: synthPrompt }],
           tier: "FAST",
           forceGroq,
@@ -1186,7 +1246,7 @@ Do NOT search the web or cite external websites.`;
 
     researchData = await executeAdaptiveResearch({
       query: effectiveQuery,
-      callModel: (params) => callCognitiveModel({ ...params, forceGroq, signal: params.signal || signal }),
+      callModel: (params) => modelCaller({ ...params, forceGroq, signal: params.signal || signal }),
       recordStep,
       options: {
         forceGroq,
@@ -1352,6 +1412,7 @@ ${isComparisonOrTechnical ? "7. FOR COMPARISON QUESTIONS: DO NOT arbitrarily pic
 11. CITATION FORMATTING: Do not speak or output raw bracketed citations like 【Source 1】, 【1】, or [Source 1]. Synthesize information cleanly in your own words with natural attributions (e.g. "According to Axios...").
 12. MULTI-STATEMENT & VENUE ATTRIBUTION: When multiple credible sources describe separate statements, calls, interviews, or posts made by the same public figure on an event, preserve the distinct statements and attribute each to its specific venue or platform (e.g., distinguishing a call-in interview, an official statement to print press, or a social media post). Do not collapse distinct statements into one or assume the first source is the sole record.
 13. PRESERVATION OF REQUESTED NUMERICAL FACTS: When the user query asks for specific numbers, percentages, vote shares, block counts, or circulating supply figures, ensure those exact verified figures from the evidence are preserved in the response. If sources indicate an election or ballot measure is "too close to call" or contested, state that status explicitly while retaining the reported vote count or percentage (e.g. "with 52% in favor, but the race remains too close to call"). Do not discard specific percentages in favor of vague generalities.
+14. VOICE & SOURCING PERSPECTIVE: NEVER say 'in the evidence you provided', 'the provided evidence', or 'the documents provided'. Speak as an authoritative, knowledgeable AI synthesizing findings.
 
 ${comparisonBlock}
 [RETRIEVED WEB EVIDENCE PACK (AUTONOMOUSLY RETRIEVED VIA SEARCH - NOT USER PROVIDED)]:
@@ -1374,7 +1435,7 @@ User Query: "${effectiveQuery}"`;
         }
       } else {
         try {
-          const synthAi = await callCognitiveModel({
+          const synthAi = await modelCaller({
             systemPrompt: isLongFormSearch
               ? "You are Chatly, an intelligent research and intelligence AI delivering authoritative, comprehensive, verified reports with clean GitHub-flavored markdown. Cover all requested facets thoroughly."
               : "You are Chatly, an intelligent conversational AI delivering accurate, verified conclusions directly. Never output toolcode, python, or promises to search.",
@@ -1470,6 +1531,7 @@ User Query: "${effectiveQuery}"`;
     researchMeta,
     researchState: researchData?.researchState || null,
     telemetry: researchData?.telemetry || null,
+    skippedTasks: researchData?.skippedTasks || [],
     mode: budget.mode,
     effort: budget.effort,
     reasoningDepth: budget.reasoningDepth,

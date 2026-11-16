@@ -48,6 +48,17 @@ export const RESEARCH_LIMITS = {
   MAX_RESEARCH_TIME_MS: 20000,
 };
 
+export const SKIP_REASONS = Object.freeze({
+  DUPLICATE: "DUPLICATE",
+  ITERATION_LIMIT: "ITERATION_LIMIT",
+  TOOL_CALL_BUDGET_EXHAUSTED: "TOOL_CALL_BUDGET_EXHAUSTED",
+  CONCURRENCY_DEFERRED: "CONCURRENCY_DEFERRED",
+  INVALID_QUERY: "INVALID_QUERY",
+  TIME_BUDGET_EXHAUSTED: "TIME_BUDGET_EXHAUSTED",
+  EVIDENCE_SUFFICIENT: "EVIDENCE_SUFFICIENT",
+  USER_ABORTED: "USER_ABORTED",
+});
+
 /**
  * Extracts publication date from HTML or URL structure
  *
@@ -280,12 +291,14 @@ export async function executeAdaptiveResearch({
     contradictions: [],
     currentEvidenceState: "INITIALIZING",
     stopReason: null,
+    skippedTasks: [],
     telemetry: {
       planned: 0,
       executed: 0,
       successful: 0,
       empty: 0,
       failed: 0,
+      skipped: 0,
     },
     resourceUsage: {
       totalWallClockMs: 0,
@@ -316,6 +329,20 @@ export async function executeAdaptiveResearch({
     status: "completed",
   });
 
+  const recordSkippedTask = (task, reason) => {
+    if (!task) return;
+    const queryStr = typeof task === "string" ? task : (task.query || "");
+    const topicStr = typeof task === "object" ? (task.topic || queryStr) : queryStr;
+    researchState.skippedTasks.push({
+      query: queryStr,
+      topic: topicStr,
+      reason,
+      iteration: researchState.researchIteration,
+      timestamp: new Date().toISOString(),
+    });
+    researchState.telemetry.skipped = (researchState.telemetry.skipped || 0) + 1;
+  };
+
   // 4. Initial Query Planning via Gemini Flash (primary research controller)
   const planningStart = performance.now();
   recordStep({
@@ -343,12 +370,16 @@ export async function executeAdaptiveResearch({
   };
 
   // Extract initial search tasks (governed by budget.maxPlannedQueriesPerIter)
-  const initialTasks = Array.isArray(researchPlan.searchTasks) && researchPlan.searchTasks.length > 0
-    ? researchPlan.searchTasks.slice(0, budget.maxPlannedQueriesPerIter)
+  const rawTasks = Array.isArray(researchPlan.searchTasks) && researchPlan.searchTasks.length > 0
+    ? researchPlan.searchTasks
     : [{ topic: "Primary search", query: sanitizePlannerQuery(query, query, dateCtx.year, intentInfo.requiresCurrentDate), freshness: intentInfo.requiresCurrentDate ? "current" : "historical" }];
 
-  researchState.plannedQueries.push(...initialTasks.map((t) => t.query));
-  researchState.telemetry.planned += initialTasks.length;
+  const initialTasks = rawTasks.slice(0, budget.maxPlannedQueriesPerIter);
+  const excessInitialTasks = rawTasks.slice(budget.maxPlannedQueriesPerIter);
+  const allInitialAdmitted = [...initialTasks, ...excessInitialTasks];
+
+  researchState.plannedQueries.push(...allInitialAdmitted.map((t) => t?.query || ""));
+  researchState.telemetry.planned += allInitialAdmitted.length;
 
   recordStep({
     phase: "PLANNING",
@@ -360,7 +391,7 @@ export async function executeAdaptiveResearch({
 
   // 5. Adaptive Research Loop (Stop Condition: Evidence Sufficiency or Hard Ceilings)
   const executedQueriesSet = new Set();
-  let currentRoundTasks = [...initialTasks];
+  let pendingTasks = [...allInitialAdmitted];
   let evidencePack = [];
   let detGate = null;
   let gapAudit = null;
@@ -402,6 +433,10 @@ export async function executeAdaptiveResearch({
     if (options.signal?.aborted) {
       researchState.stopReason = STOP_REASONS.USER_INTERRUPTED;
       console.warn(`🛑 [Research Ceilings] User interrupted active research`);
+      while (pendingTasks.length > 0) {
+        const unexecuted = pendingTasks.shift();
+        recordSkippedTask(unexecuted, SKIP_REASONS.USER_ABORTED);
+      }
       break;
     }
 
@@ -414,13 +449,22 @@ export async function executeAdaptiveResearch({
       : Math.min(budget.maxWallClockMs + 3500, (options.timeoutMs || 85000) - 10000);
     if (elapsedNow >= effectiveCeilingMs) {
       console.warn(`⚠️ [Research Ceilings] Hard time ceiling reached: ${elapsedNow.toFixed(0)}ms >= ${effectiveCeilingMs}ms (firstSearchBypass: ${!hasExecutedAnySearch})`);
+      while (pendingTasks.length > 0) {
+        const unexecuted = pendingTasks.shift();
+        recordSkippedTask(unexecuted, SKIP_REASONS.TIME_BUDGET_EXHAUSTED);
+      }
       researchState.stopReason = hasExecutedAnySearch ? STOP_REASONS.TIME_BUDGET_REACHED : STOP_REASONS.UNRESOLVED_INSUFFICIENT_EVIDENCE;
       break;
     }
 
     // Hard ceiling check: Total tool calls
-    if (researchState.resourceUsage.totalToolCalls >= budget.maxTotalToolCalls) {
+    const toolCallsRemaining = Math.max(0, budget.maxTotalToolCalls - researchState.resourceUsage.totalToolCalls);
+    if (toolCallsRemaining <= 0) {
       console.warn(`⚠️ [Research Ceilings] Total tool call ceiling reached: ${researchState.resourceUsage.totalToolCalls} >= ${budget.maxTotalToolCalls}`);
+      while (pendingTasks.length > 0) {
+        const unexecuted = pendingTasks.shift();
+        recordSkippedTask(unexecuted, SKIP_REASONS.TOOL_CALL_BUDGET_EXHAUSTED);
+      }
       researchState.stopReason = STOP_REASONS.TOOL_CALL_LIMIT_REACHED;
       break;
     }
@@ -428,27 +472,50 @@ export async function executeAdaptiveResearch({
     // Hard ceiling check: Emergency iteration ceiling
     if (iteration > budget.maxIterationsCeiling) {
       console.warn(`⚠️ [Research Ceilings] Emergency iteration ceiling reached: ${iteration} > ${budget.maxIterationsCeiling}`);
+      while (pendingTasks.length > 0) {
+        const unexecuted = pendingTasks.shift();
+        recordSkippedTask(unexecuted, SKIP_REASONS.ITERATION_LIMIT);
+      }
       researchState.stopReason = STOP_REASONS.UNRESOLVED_INSUFFICIENT_EVIDENCE;
       break;
     }
 
-    // Deduplicate currentRoundTasks against executedQueriesSet
-    const tasksToExecute = currentRoundTasks.filter((t) => {
-      if (!t || !t.query) return false;
-      const key = t.query.toLowerCase().trim();
-      return !executedQueriesSet.has(key);
-    }).slice(0, budget.maxConcurrentSearches);
+    // Deduplicate and validate pending tasks against executedQueriesSet
+    const candidateTasks = [];
+    while (pendingTasks.length > 0) {
+      const task = pendingTasks.shift();
+      if (!task || !task.query || typeof task.query !== "string" || !task.query.trim()) {
+        recordSkippedTask(task || { query: "", topic: "Invalid" }, SKIP_REASONS.INVALID_QUERY);
+        continue;
+      }
+      const key = task.query.toLowerCase().trim();
+      if (executedQueriesSet.has(key) || candidateTasks.some((t) => t.query.toLowerCase().trim() === key)) {
+        recordSkippedTask(task, SKIP_REASONS.DUPLICATE);
+        continue;
+      }
+      candidateTasks.push(task);
+    }
 
-    if (tasksToExecute.length === 0) {
+    if (candidateTasks.length === 0) {
       // No novel queries left to execute
       researchState.stopReason = detGate?.passed ? STOP_REASONS.EVIDENCE_SUFFICIENT : STOP_REASONS.UNRESOLVED_INSUFFICIENT_EVIDENCE;
       break;
     }
 
-    // Mark as executed
+    // Bounded execution by maxConcurrentSearches and tool call budget
+    const maxConcurrent = Number.isInteger(budget.maxConcurrentSearches) && budget.maxConcurrentSearches > 0
+      ? budget.maxConcurrentSearches
+      : 2;
+    const executeCount = Math.min(maxConcurrent, toolCallsRemaining, candidateTasks.length);
+    const tasksToExecute = candidateTasks.slice(0, executeCount);
+    const unexecutedThisRound = candidateTasks.slice(executeCount);
+
+    // Retain unexecuted tasks for subsequent rounds (deferred due to concurrency capacity)
+    pendingTasks = [...unexecutedThisRound];
+
+    // Mark queries as scheduled to prevent duplicate execution across parallel paths
     tasksToExecute.forEach((t) => {
       executedQueriesSet.add(t.query.toLowerCase().trim());
-      researchState.executedQueries.push(t.query);
     });
 
     const progressTitle = iteration === 1
@@ -465,12 +532,20 @@ export async function executeAdaptiveResearch({
     // Execute parallel searches
     const roundPromises = tasksToExecute.map(async (task) => {
       let currentTaskQuery = sanitizePlannerQuery(task.query, query, dateCtx.year, intentInfo.requiresCurrentDate);
+      if (researchState.resourceUsage.totalToolCalls >= budget.maxTotalToolCalls) {
+        recordSkippedTask(task, SKIP_REASONS.TOOL_CALL_BUDGET_EXHAUSTED);
+        return;
+      }
       researchState.resourceUsage.totalToolCalls += 1;
       researchState.telemetry.executed += 1;
+      researchState.executedQueries.push(task.query);
+
+      const isInternalTopic = !task.topic || /^(?:Original Anchor|Primary Query Recovery|Query Recovery|Anchor Recovery|Missing Subtopic|Diagnostic|Recovery|Targeted Follow-up)/i.test(task.topic);
+      const stepTopic = isInternalTopic ? currentTaskQuery.slice(0, 50) : task.topic;
 
       recordStep({
         phase: "TOOL_EXECUTION",
-        title: `Executing search: ${task.topic || currentTaskQuery.slice(0, 30)}`,
+        title: `Executing search: ${stepTopic}`,
         tool: "web_search",
         args: { query: currentTaskQuery },
         status: "in_progress",
@@ -520,32 +595,36 @@ export async function executeAdaptiveResearch({
         );
 
         if (!executedQueriesSet.has(rewrittenQuery.toLowerCase().trim())) {
-          executedQueriesSet.add(rewrittenQuery.toLowerCase().trim());
-          const recStart = performance.now();
-          let retryRes = null;
-          let retryErr = null;
-          try {
+          if (researchState.resourceUsage.totalToolCalls >= budget.maxTotalToolCalls) {
+            recordSkippedTask({ topic: "Search Recovery", query: rewrittenQuery }, SKIP_REASONS.TOOL_CALL_BUDGET_EXHAUSTED);
+          } else {
+            executedQueriesSet.add(rewrittenQuery.toLowerCase().trim());
             researchState.resourceUsage.totalToolCalls += 1;
-            retryRes = await toolExecutor.executeTool(
-              "web_search",
-              { query: rewrittenQuery },
-              { context: { thinkingMode: true } }
-            );
-          } catch (err) {
-            retryErr = err.message;
-          }
-          const recDurationMs = Math.round(performance.now() - recStart);
-          const normalizedRetry = normalizeSearchResult(retryRes, rewrittenQuery);
-          currentRoundLog.recoverySearches.push({
-            query: rewrittenQuery,
-            durationMs: recDurationMs,
-            success: normalizedRetry.ok && (normalizedRetry.sources?.length || 0) > 0,
-            resultCount: normalizedRetry.sources?.length || 0,
-            error: retryErr,
-          });
-          if (normalizedRetry.ok && normalizedRetry.sources.length > 0) {
-            execRes = normalizedRetry;
-            currentTaskQuery = rewrittenQuery;
+            const recStart = performance.now();
+            let retryRes = null;
+            let retryErr = null;
+            try {
+              retryRes = await toolExecutor.executeTool(
+                "web_search",
+                { query: rewrittenQuery },
+                { context: { thinkingMode: true } }
+              );
+            } catch (err) {
+              retryErr = err.message;
+            }
+            const recDurationMs = Math.round(performance.now() - recStart);
+            const normalizedRetry = normalizeSearchResult(retryRes, rewrittenQuery);
+            currentRoundLog.recoverySearches.push({
+              query: rewrittenQuery,
+              durationMs: recDurationMs,
+              success: normalizedRetry.ok && (normalizedRetry.sources?.length || 0) > 0,
+              resultCount: normalizedRetry.sources?.length || 0,
+              error: retryErr,
+            });
+            if (normalizedRetry.ok && normalizedRetry.sources.length > 0) {
+              execRes = normalizedRetry;
+              currentTaskQuery = rewrittenQuery;
+            }
           }
         }
       }
@@ -638,7 +717,8 @@ export async function executeAdaptiveResearch({
 
     // Open URLs up to budget.maxUrlsToOpen, pacing across rounds and avoiding retrying failed URLs
     const remainingTotalBudget = Math.max(0, budget.maxUrlsToOpen - openedPages.length);
-    const roundCandidateLimit = Math.min(2, remainingTotalBudget);
+    const remainingToolBudgetForUrls = Math.max(0, budget.maxTotalToolCalls - researchState.resourceUsage.totalToolCalls);
+    const roundCandidateLimit = Math.min(2, remainingTotalBudget, remainingToolBudgetForUrls);
     const unopenedCandidates = prioritizedCandidates
       .filter((c) => {
         if (!c.url) return false;
@@ -685,6 +765,14 @@ export async function executeAdaptiveResearch({
         };
 
         try {
+          if (researchState.resourceUsage.totalToolCalls >= budget.maxTotalToolCalls) {
+            urlLog.failureReason = "TOOL_CALL_BUDGET_EXHAUSTED";
+            researchState.telemetry.failed += 1;
+            extractFailedCount += 1;
+            urlLog.extractionDurationMs = Math.round(performance.now() - urlStart);
+            researchState.urlObservability.push(urlLog);
+            return null;
+          }
           const isSafe = await isUrlSafe(candidate.url);
           if (!isSafe) {
             urlLog.failureReason = "SSRF_BLOCKED";
@@ -876,6 +964,10 @@ export async function executeAdaptiveResearch({
     if (isEvidenceSufficient) {
       researchState.currentEvidenceState = "SUFFICIENT";
       researchState.stopReason = STOP_REASONS.EVIDENCE_SUFFICIENT;
+      while (pendingTasks.length > 0) {
+        const unneeded = pendingTasks.shift();
+        recordSkippedTask(unneeded, SKIP_REASONS.EVIDENCE_SUFFICIENT);
+      }
       recordStep({
         phase: "EVALUATION",
         title: "Evidence sufficient",
@@ -890,9 +982,32 @@ export async function executeAdaptiveResearch({
 
     // Evidence NOT sufficient:
     // Check if we are allowed adaptive follow-up or if ceilings prevent next round
-    if (!budget.allowAdaptiveLoop || iteration >= budget.maxIterationsCeiling) {
+    const hasMoreIterations = budget.allowAdaptiveLoop && (iteration < budget.maxIterationsCeiling);
+    const hasToolCallBudget = researchState.resourceUsage.totalToolCalls < budget.maxTotalToolCalls;
+    const hasTimeBudget = (performance.now() - t0) < effectiveCeilingMs;
+    const canContinueResearch = hasMoreIterations && hasToolCallBudget && hasTimeBudget;
+
+    if (!canContinueResearch) {
       researchState.currentEvidenceState = "INSUFFICIENT";
-      researchState.stopReason = detGate.passed ? STOP_REASONS.EVIDENCE_SUFFICIENT : STOP_REASONS.UNRESOLVED_INSUFFICIENT_EVIDENCE;
+      if (!hasToolCallBudget) {
+        researchState.stopReason = STOP_REASONS.TOOL_CALL_LIMIT_REACHED;
+      } else if (!hasTimeBudget) {
+        researchState.stopReason = STOP_REASONS.TIME_BUDGET_REACHED;
+      } else {
+        researchState.stopReason = detGate.passed ? STOP_REASONS.EVIDENCE_SUFFICIENT : STOP_REASONS.UNRESOLVED_INSUFFICIENT_EVIDENCE;
+      }
+      
+      const skipReason = !hasMoreIterations
+        ? SKIP_REASONS.ITERATION_LIMIT
+        : !hasToolCallBudget
+        ? SKIP_REASONS.TOOL_CALL_BUDGET_EXHAUSTED
+        : SKIP_REASONS.TIME_BUDGET_EXHAUSTED;
+
+      while (pendingTasks.length > 0) {
+        const unexecuted = pendingTasks.shift();
+        recordSkippedTask(unexecuted, skipReason);
+      }
+
       currentRoundLog.endMs = Math.round(performance.now() - t0);
       currentRoundLog.durationMs = Math.round(performance.now() - roundStart);
       researchState.latencyWaterfall.rounds.push(currentRoundLog);
@@ -908,7 +1023,7 @@ export async function executeAdaptiveResearch({
     //  3. missing-subtopic queries
     //  4. targeted source-type queries when useful"
     recordStep({
-      phase: "EVALUATION",
+      phase: "PLANNING",
       title: "Researching missing details",
       thought: `Initial evidence insufficient (${detGate.reason || "gaps remain"}). Formulating follow-up queries.`,
       status: "in_progress",
@@ -924,8 +1039,13 @@ export async function executeAdaptiveResearch({
       currentYear: dateCtx.year,
       requiresCurrentDate: intentInfo.requiresCurrentDate,
     });
-    if (recoveryQuery && !executedQueriesSet.has(recoveryQuery.toLowerCase().trim())) {
-      nextTasks.push({ topic: "Primary Query Recovery", query: recoveryQuery });
+    if (recoveryQuery) {
+      const cleanRec = recoveryQuery.toLowerCase().trim();
+      if (executedQueriesSet.has(cleanRec)) {
+        recordSkippedTask({ topic: "Query Recovery", query: recoveryQuery }, SKIP_REASONS.DUPLICATE);
+      } else {
+        nextTasks.push({ topic: "Query Recovery", query: recoveryQuery });
+      }
     }
 
     // 2. Structured Missing-Subtopic Queries (Never raw diagnostic error messages)
@@ -940,7 +1060,7 @@ export async function executeAdaptiveResearch({
       .filter((item) => {
         if (!item || item.length < 3) return false;
         // Filter out internal validator error sentences and brackets
-        if (/^(?:retrieved evidence|evidence failed|search returned|search results are irrelevant|deterministic checks)/i.test(item)) {
+        if (/^(?:retrieved evidence|evidence failed|search returned|search results|deterministic checks|primary facts|authoritative web|insufficient factual|missing entity|missing subtopic|diagnostic|recovery)/i.test(item)) {
           return false;
         }
         if (/\[.*\]/.test(item) || /\{.*\}/.test(item)) {
@@ -971,8 +1091,15 @@ export async function executeAdaptiveResearch({
         dateCtx.year,
         intentInfo.requiresCurrentDate
       );
-      if (missingQuery && !executedQueriesSet.has(missingQuery.toLowerCase().trim())) {
-        nextTasks.push({ topic: `Missing Subtopic: ${subtopic.slice(0, 25)}`, query: missingQuery });
+      const subtopicTopic = `Subtopic: ${cleanSub.slice(0, 30)}`;
+      if (!missingQuery) {
+        recordSkippedTask({ topic: subtopicTopic, query: subtopic }, SKIP_REASONS.INVALID_QUERY);
+      } else if (executedQueriesSet.has(missingQuery.toLowerCase().trim())) {
+        recordSkippedTask({ topic: subtopicTopic, query: missingQuery }, SKIP_REASONS.DUPLICATE);
+      } else if (nextTasks.some((t) => t.query.toLowerCase().trim() === missingQuery.toLowerCase().trim())) {
+        recordSkippedTask({ topic: subtopicTopic, query: missingQuery }, SKIP_REASONS.DUPLICATE);
+      } else {
+        nextTasks.push({ topic: subtopicTopic, query: missingQuery });
       }
     }
 
@@ -984,27 +1111,49 @@ export async function executeAdaptiveResearch({
         dateCtx.year,
         intentInfo.requiresCurrentDate
       );
-      if (!executedQueriesSet.has(followQuery.toLowerCase().trim())) {
+      if (!followQuery) {
+        recordSkippedTask({ topic: gapAudit.followUpTask.topic || "Targeted Follow-up", query: gapAudit.followUpTask.query }, SKIP_REASONS.INVALID_QUERY);
+      } else if (executedQueriesSet.has(followQuery.toLowerCase().trim())) {
+        recordSkippedTask({ topic: gapAudit.followUpTask.topic || "Targeted Follow-up", query: followQuery }, SKIP_REASONS.DUPLICATE);
+      } else if (nextTasks.some((t) => t.query.toLowerCase().trim() === followQuery.toLowerCase().trim())) {
+        recordSkippedTask({ topic: gapAudit.followUpTask.topic || "Targeted Follow-up", query: followQuery }, SKIP_REASONS.DUPLICATE);
+      } else {
         nextTasks.push({ topic: gapAudit.followUpTask.topic || "Targeted Follow-up", query: followQuery });
       }
     }
 
-    // If no new tasks could be formulated, exit loop
+    // Combine newly planned tasks with deferred tasks from earlier
+    // Prioritize: recovery/targeted queries first, then missing subtopics, then deferred previous tasks
+    const combinedTasks = [...nextTasks, ...pendingTasks];
+
+    // Filter and deduplicate combined list
+    const novelTasks = [];
+    for (const task of combinedTasks) {
+      const key = task.query.toLowerCase().trim();
+      if (executedQueriesSet.has(key) || novelTasks.some((t) => t.query.toLowerCase().trim() === key)) {
+        recordSkippedTask(task, SKIP_REASONS.DUPLICATE);
+      } else {
+        novelTasks.push(task);
+      }
+    }
+
     currentRoundLog.endMs = Math.round(performance.now() - t0);
     currentRoundLog.durationMs = Math.round(performance.now() - roundStart);
     researchState.latencyWaterfall.rounds.push(currentRoundLog);
 
-    if (nextTasks.length === 0) {
+    if (novelTasks.length === 0) {
       researchState.stopReason = detGate.passed ? STOP_REASONS.EVIDENCE_SUFFICIENT : STOP_REASONS.UNRESOLVED_INSUFFICIENT_EVIDENCE;
       break;
     }
 
+    researchState.plannedQueries.push(...nextTasks.map((t) => t.query));
     researchState.telemetry.planned += nextTasks.length;
-    currentRoundTasks = nextTasks;
+    pendingTasks = novelTasks;
+
     recordStep({
       phase: "PLANNING",
       title: `Cross-checking sources`,
-      thought: `Formulated ${nextTasks.length} targeted follow-up queries for missing aspects.`,
+      thought: `Formulated ${nextTasks.length} targeted follow-up queries for missing aspects (${novelTasks.length} total tasks pending).`,
       status: "completed",
     });
   }
@@ -1022,11 +1171,15 @@ export async function executeAdaptiveResearch({
     intentInfo.intent !== RESEARCH_INTENTS.HISTORICAL_INFORMATION &&
     intentInfo.intent !== RESEARCH_INTENTS.BIOGRAPHICAL_INFORMATION;
 
+  const comparisonDimensions = Array.isArray(researchPlan?.dimensions) && researchPlan.dimensions.length > 0
+    ? researchPlan.dimensions
+    : (intentInfo.dimensions || ["general_facts"]);
+
   if (isComparisonOrTechnical && evidencePack.length > 0) {
     recordStep({
       phase: "EVALUATION",
       title: "Synthesizing objective comparison matrix",
-      thought: `Mapping trade-offs across candidate entities and dimensions (${researchPlan.dimensions.slice(0, 3).join(", ")}).`,
+      thought: `Mapping trade-offs across candidate entities and dimensions (${comparisonDimensions.slice(0, 3).join(", ")}).`,
       status: "in_progress",
     });
 
@@ -1034,7 +1187,7 @@ export async function executeAdaptiveResearch({
       query,
       intent: intentInfo.intent,
       evidencePack,
-      dimensions: researchPlan.dimensions,
+      dimensions: comparisonDimensions,
       callModel,
       currentDateFormatted: dateCtx.formatted,
     });
@@ -1071,6 +1224,8 @@ export async function executeAdaptiveResearch({
     researchDurationMs: finalDurationMs,
     telemetry: researchState.telemetry,
     resourceUsage: researchState.resourceUsage,
+    skippedTasks: researchState.skippedTasks,
+    skippedQueries: researchState.skippedTasks.length,
   };
 
   return {
@@ -1090,12 +1245,14 @@ export async function executeAdaptiveResearch({
     latencyWaterfall: researchState.latencyWaterfall,
     urlObservability: researchState.urlObservability,
     telemetry: researchState.telemetry,
+    skippedTasks: researchState.skippedTasks,
     durationMs: finalDurationMs,
   };
 }
 
 export default {
   RESEARCH_LIMITS,
+  SKIP_REASONS,
   extractPublishDate,
   extractKeyPassages,
   buildComparisonMatrix,
