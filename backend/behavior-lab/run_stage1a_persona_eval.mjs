@@ -160,7 +160,92 @@ async function runSSEQuery(item) {
   }
 }
 
-function evaluateStyle(item, reply) {
+export const RESPONSE_CLASSIFICATION = {
+  SUCCESS: "SUCCESS",
+  PROVIDER_FAILURE: "PROVIDER_FAILURE",
+  NETWORK_FAILURE: "NETWORK_FAILURE",
+  EMPTY_RESPONSE: "EMPTY_RESPONSE",
+  MALFORMED_RESPONSE: "MALFORMED_RESPONSE",
+  PROVIDER_REFUSAL: "PROVIDER_REFUSAL",
+};
+
+export function classifyResponse({ ok, status, error, reply, provider } = {}) {
+  // 1. Network / Transport Failures
+  if (status === 0 || (error && (error.includes("fetch failed") || error.includes("ECONNREFUSED") || error.includes("ETIMEDOUT") || error.includes("AbortError") || error.includes("timeout")))) {
+    return { classification: RESPONSE_CLASSIFICATION.NETWORK_FAILURE, reason: error || "Network connection failure or timeout" };
+  }
+
+  // 2. HTTP Server / Provider Errors (5xx, 429, 401, 403, 400)
+  if (status >= 500) {
+    return { classification: RESPONSE_CLASSIFICATION.PROVIDER_FAILURE, reason: `HTTP ${status}: Upstream provider or server failure` };
+  }
+  if (status === 429) {
+    return { classification: RESPONSE_CLASSIFICATION.PROVIDER_FAILURE, reason: "HTTP 429: Provider rate limit or quota exhausted" };
+  }
+  if (status === 400 || status === 422) {
+    return { classification: RESPONSE_CLASSIFICATION.PROVIDER_FAILURE, reason: `HTTP ${status}: Provider rejected request payload` };
+  }
+  if (status === 401 || status === 403) {
+    return { classification: RESPONSE_CLASSIFICATION.PROVIDER_FAILURE, reason: `HTTP ${status}: Authentication or authorization error` };
+  }
+  if (status !== 200 && !ok) {
+    return { classification: RESPONSE_CLASSIFICATION.PROVIDER_FAILURE, reason: `HTTP ${status}: Non-200 response` };
+  }
+
+  // 3. Provider Error Payload in SSE event stream
+  if (error) {
+    const errLower = error.toLowerCase();
+    if (errLower.includes("moderation") || errLower.includes("safety") || errLower.includes("refusal") || errLower.includes("blocked")) {
+      return { classification: RESPONSE_CLASSIFICATION.PROVIDER_REFUSAL, reason: error };
+    }
+    return { classification: RESPONSE_CLASSIFICATION.PROVIDER_FAILURE, reason: error };
+  }
+
+  // 4. Empty Response
+  const cleanReply = (reply || "").trim();
+  if (!cleanReply) {
+    return { classification: RESPONSE_CLASSIFICATION.EMPTY_RESPONSE, reason: "Response text was empty or whitespace only" };
+  }
+
+  // 5. Generic Backend Connection Fallback Strings
+  // Emitted by backend aiService.js when upstream API fails:
+  // "I heard you clearly, but my connection momentarily blinked. Could you please say that again?"
+  // "I heard you clearly, but my Groq network connection momentarily blinked. Could you please say that again?"
+  const fallbackMatch = /(?:connection momentarily blinked|network connection momentarily blinked|my connection momentarily blinked)/i.test(cleanReply);
+  if (fallbackMatch || provider === "fallback" || provider === "groq-fallback") {
+    return { classification: RESPONSE_CLASSIFICATION.PROVIDER_FAILURE, reason: `Provider fallback triggered: "${cleanReply.slice(0, 80)}"` };
+  }
+
+  // 6. Provider Refusal / Moderation in text
+  const refusalPatterns = [
+    /^i cannot (?:fulfill|complete|answer|generate|assist|process)/i,
+    /^i am unable to (?:fulfill|comply|answer|generate|assist|process)/i,
+    /^as an ai language model,?\s+i (?:cannot|must decline)/i,
+    /content policy/i,
+    /violates (?:our|the) safety policy/i,
+    /cannot assist with that request/i,
+  ];
+  if (refusalPatterns.some((p) => p.test(cleanReply))) {
+    return { classification: RESPONSE_CLASSIFICATION.PROVIDER_REFUSAL, reason: `Provider refusal detected in response text: "${cleanReply.slice(0, 80)}"` };
+  }
+
+  // 7. Malformed Response (e.g. raw JSON error object leaked, unclosed code tags without text)
+  if (cleanReply.startsWith('{"error":') || cleanReply.startsWith('{"status":"error"') || cleanReply.startsWith("<error>")) {
+    return { classification: RESPONSE_CLASSIFICATION.MALFORMED_RESPONSE, reason: "Raw error object leaked in text payload" };
+  }
+
+  // 8. Genuine Successful Generation
+  return { classification: RESPONSE_CLASSIFICATION.SUCCESS, reason: null };
+}
+
+export function evaluateStyle(item, reply, classificationResult = null) {
+  if (classificationResult && classificationResult.classification !== RESPONSE_CLASSIFICATION.SUCCESS) {
+    return {
+      passed: false,
+      issues: [`FAILED_CLASSIFICATION_${classificationResult.classification}`, classificationResult.reason].filter(Boolean),
+    };
+  }
+
   const issues = [];
   if (!reply) {
     return { passed: false, issues: ["EMPTY_REPLY"] };
@@ -323,39 +408,71 @@ async function executeRun(runNumber = 1) {
   const results = [];
   for (const item of EVAL_PROMPTS) {
     const res = await runSSEQuery(item);
-    const style = evaluateStyle(item, res.reply);
-    const factual = evaluateFactual(item, res.reply);
+    const classification = classifyResponse(res);
+    const style = evaluateStyle(item, res.reply, classification);
+    const factual = classification.classification === RESPONSE_CLASSIFICATION.SUCCESS
+      ? evaluateFactual(item, res.reply)
+      : (item.expectedTokens ? { passed: false, matched: [], note: `SKIPPED_DUE_TO_${classification.classification}` } : null);
     const scriptReuse = detectScriptedLineReuse(res.reply);
 
-    const statusTag = !res.ok ? "❌ ERR" : (style.passed ? "✅ PASS" : "⚠️ STYLE");
+    const isSuccess = classification.classification === RESPONSE_CLASSIFICATION.SUCCESS;
+    const statusTag = !isSuccess
+      ? `❌ ${classification.classification}`
+      : (style.passed ? "✅ PASS" : "⚠️ STYLE");
+
     console.log(`[${item.id}] (${item.category} | ${item.persona} | ${item.lang}) ${statusTag} [${res.elapsedMs}ms]`);
     console.log(`   Q: ${item.query}`);
     console.log(`   A: ${res.reply ? res.reply.replace(/\s+/g, " ").slice(0, 220) : `(ERROR: ${res.error})`}`);
-    if (!style.passed) console.log(`   Style Issues: ${style.issues.join(", ")}`);
-    if (factual) console.log(`   Factual Check: ${factual.passed ? "PASS" : "MISS"} (matched: ${factual.matched.join(", ") || "none"})`);
+    if (!isSuccess) console.log(`   Classification Issue: [${classification.classification}] ${classification.reason || ""}`);
+    if (isSuccess && !style.passed) console.log(`   Style Issues: ${style.issues.join(", ")}`);
+    if (factual) console.log(`   Factual Check: ${factual.passed ? "PASS" : "MISS"} (matched: ${factual.matched?.join(", ") || "none"})`);
     if (scriptReuse.hasLeakage) console.log(`   🚨 Scripted Phrase Reuse: "${scriptReuse.matches.join('", "')}"`);
 
-    results.push({ ...item, ...res, style, factual, scriptReuse });
+    results.push({ ...item, ...res, classification, style, factual, scriptReuse });
     await new Promise((r) => setTimeout(r, 400));
   }
 
+  const totalPrompts = results.length;
   const transportOk = results.filter((r) => r.ok).length;
-  const stylePassed = results.filter((r) => r.ok && r.style.passed).length;
+  const successfulGenerations = results.filter((r) => r.classification.classification === RESPONSE_CLASSIFICATION.SUCCESS).length;
+  const providerFailures = results.filter((r) => r.classification.classification === RESPONSE_CLASSIFICATION.PROVIDER_FAILURE).length;
+  const networkFailures = results.filter((r) => r.classification.classification === RESPONSE_CLASSIFICATION.NETWORK_FAILURE).length;
+  const emptyResponses = results.filter((r) => r.classification.classification === RESPONSE_CLASSIFICATION.EMPTY_RESPONSE).length;
+  const malformedResponses = results.filter((r) => r.classification.classification === RESPONSE_CLASSIFICATION.MALFORMED_RESPONSE).length;
+  const providerRefusals = results.filter((r) => r.classification.classification === RESPONSE_CLASSIFICATION.PROVIDER_REFUSAL).length;
+
+  const stylePassed = results.filter((r) => r.classification.classification === RESPONSE_CLASSIFICATION.SUCCESS && r.style.passed).length;
   const factualItems = results.filter((r) => r.factual !== null);
-  const factualPassed = factualItems.filter((r) => r.factual.passed).length;
+  const factualPassed = results.filter((r) => r.factual && r.factual.passed).length;
   const scriptReuseCount = results.filter((r) => r.scriptReuse.hasLeakage).length;
+
+  const latencies = results.map((r) => r.elapsedMs).filter((ms) => typeof ms === "number" && ms > 0);
+  const avgLatencyMs = latencies.length ? Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length) : 0;
+  const sortedLatencies = [...latencies].sort((a, b) => a - b);
+  const medianLatencyMs = sortedLatencies.length ? sortedLatencies[Math.floor(sortedLatencies.length / 2)] : 0;
 
   const summary = {
     run: runNumber,
     timestamp: new Date().toISOString(),
-    totalPrompts: results.length,
+    totalPrompts,
     transportOk,
+    overallRequestSuccessRate: `${((transportOk / totalPrompts) * 100).toFixed(1)}%`,
+    successfulGenerations,
+    modelGenerationRate: `${((successfulGenerations / totalPrompts) * 100).toFixed(1)}%`,
+    providerFailures,
+    networkFailures,
+    providerRefusals,
+    emptyResponses,
+    malformedResponses,
     stylePassed,
-    styleRate: `${((stylePassed / results.length) * 100).toFixed(1)}%`,
+    styleRateAmongSuccessful: successfulGenerations > 0 ? `${((stylePassed / successfulGenerations) * 100).toFixed(1)}%` : "0.0%",
+    styleRateTotal: `${((stylePassed / totalPrompts) * 100).toFixed(1)}%`,
     factualTotal: factualItems.length,
     factualPassed,
     factualRate: factualItems.length ? `${((factualPassed / factualItems.length) * 100).toFixed(1)}%` : "N/A",
     scriptReuseCount,
+    avgLatencyMs,
+    medianLatencyMs,
   };
 
   return { summary, results };
@@ -383,15 +500,23 @@ async function main() {
   if (run2) {
     console.log("RUN 2 SUMMARY:", JSON.stringify(run2.summary, null, 2));
 
+    const meanSuccessful = (run1.summary.successfulGenerations + run2.summary.successfulGenerations) / 2;
+    const spreadSuccessful = Math.abs(run1.summary.successfulGenerations - run2.summary.successfulGenerations);
     const meanStyle = (run1.summary.stylePassed + run2.summary.stylePassed) / 2;
     const spreadStyle = Math.abs(run1.summary.stylePassed - run2.summary.stylePassed);
     const meanFactual = (run1.summary.factualPassed + run2.summary.factualPassed) / 2;
     const spreadFactual = Math.abs(run1.summary.factualPassed - run2.summary.factualPassed);
 
     console.log("\n📊 DUAL-RUN AGGREGATE (MEAN ± SPREAD):");
-    console.log(`- Style Passes:   ${meanStyle.toFixed(1)} ± ${(spreadStyle / 2).toFixed(1)} / 24 (${((meanStyle / 24) * 100).toFixed(1)}%)`);
-    console.log(`- Factual Passes: ${meanFactual.toFixed(1)} ± ${(spreadFactual / 2).toFixed(1)} / 4 (${((meanFactual / 4) * 100).toFixed(1)}%)`);
-    console.log(`- Script Leakage: Run 1: ${run1.summary.scriptReuseCount}, Run 2: ${run2.summary.scriptReuseCount}`);
+    console.log(`- Model Generations: ${meanSuccessful.toFixed(1)} ± ${(spreadSuccessful / 2).toFixed(1)} / 24 (${((meanSuccessful / 24) * 100).toFixed(1)}%)`);
+    console.log(`- Style Passes:      ${meanStyle.toFixed(1)} ± ${(spreadStyle / 2).toFixed(1)} / 24 (${((meanStyle / 24) * 100).toFixed(1)}% total)`);
+    if (meanSuccessful > 0) {
+      console.log(`- Style Pass Rate:   ${((meanStyle / meanSuccessful) * 100).toFixed(1)}% among successful model generations`);
+    }
+    console.log(`- Factual Passes:    ${meanFactual.toFixed(1)} ± ${(spreadFactual / 2).toFixed(1)} / 4 (${((meanFactual / 4) * 100).toFixed(1)}%)`);
+    console.log(`- Script Leakage:    Run 1: ${run1.summary.scriptReuseCount}, Run 2: ${run2.summary.scriptReuseCount}`);
+    console.log(`- Latency (Avg):     Run 1: ${run1.summary.avgLatencyMs}ms, Run 2: ${run2.summary.avgLatencyMs}ms`);
+    console.log(`- Latency (Median):  Run 1: ${run1.summary.medianLatencyMs}ms, Run 2: ${run2.summary.medianLatencyMs}ms`);
   }
   console.log("================================================================================");
 
