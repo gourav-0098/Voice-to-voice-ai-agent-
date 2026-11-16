@@ -12,6 +12,22 @@
  * Stop conditions: EVIDENCE_SUFFICIENT or an explicit resource kill-switch ceiling.
  */
 
+import {
+  CANONICAL_MODES,
+  DEFAULT_MODE,
+  normalizeConversationMode,
+  isPersonaMode,
+  isResearchMode,
+} from "../modeContract.js";
+
+export {
+  CANONICAL_MODES,
+  DEFAULT_MODE,
+  normalizeConversationMode,
+  isPersonaMode,
+  isResearchMode,
+};
+
 export const MODES = Object.freeze({
   FAST: "FAST",
   SEARCH: "SEARCH",
@@ -49,17 +65,8 @@ export const STOP_REASONS = Object.freeze({
  * @returns {"FAST"|"SEARCH"}
  */
 export function normalizeMode(mode) {
-  if (typeof mode === "boolean") {
-    return mode ? MODES.SEARCH : MODES.FAST;
-  }
-  if (!mode || typeof mode !== "string") {
-    return MODES.FAST;
-  }
-  const upper = mode.trim().toUpperCase();
-  if (upper === MODES.SEARCH) return MODES.SEARCH;
-  // Legacy "THINKING" requests map to SEARCH with deep internal reasoning
-  if (upper === "THINKING") return MODES.SEARCH;
-  return MODES.FAST;
+  const canonical = normalizeConversationMode(mode, CANONICAL_MODES.PERSONA);
+  return canonical === CANONICAL_MODES.RESEARCH ? MODES.SEARCH : MODES.FAST;
 }
 
 /**
@@ -291,10 +298,15 @@ export function getExecutionBudget({
 
 export default {
   MODES,
+  CANONICAL_MODES,
+  DEFAULT_MODE,
   EFFORT_LEVELS,
   REASONING_DEPTHS,
   STOP_REASONS,
   normalizeMode,
+  normalizeConversationMode,
+  isPersonaMode,
+  isResearchMode,
   normalizeEffort,
   getExecutionBudget,
 };

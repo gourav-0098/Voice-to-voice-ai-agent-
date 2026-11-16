@@ -5,6 +5,12 @@ import toolService, { GROQ_TOOLS, GEMINI_FUNCTION_DECLARATIONS, executeTool } fr
 import { toolExecutor } from "../tools/toolExecutor.js";
 import { geminiKeyManager } from "./geminiKeyManager.js";
 import { systemSettingsService } from "./systemSettingsService.js";
+import {
+  CANONICAL_MODES,
+  normalizeConversationMode,
+  isPersonaMode,
+  isResearchMode,
+} from "./modeContract.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(__dirname, "../.env") });
@@ -120,7 +126,9 @@ export function getSystemInstruction(personaKey = "conversational", voiceModel =
     preferredLanguage = null,
     isCorrection = false,
     invalidatedTopic = null,
+    mode = null,
   } = options;
+  const canonicalMode = mode ? normalizeConversationMode(mode) : null;
   const isFactualInquiry = isFactual || intent === "FACTUAL_INQUIRY";
   const persona = PERSONAS[personaKey] || PERSONAS.conversational;
   const gender = getVoiceGender(voiceModel);
@@ -245,6 +253,19 @@ export function getSystemInstruction(personaKey = "conversational", voiceModel =
       `- The user has explicitly rejected or corrected a previous statement${invalidatedTopic ? ` regarding '${invalidatedTopic}'` : ""}.\n` +
       `- Treat prior assistant assertions on this point as NULLIFIED and INVALID.\n` +
       `- Address the corrected subject directly and accurately without defending the disputed claim or repeating invalidated errors.\n\n`;
+  }
+
+  if (canonicalMode === CANONICAL_MODES.RESEARCH) {
+    instruction +=
+      `[OPERATING MODE: RESEARCH]:\n` +
+      `- You are operating in RESEARCH mode: prioritize thorough verification, evidence-based reasoning, and precise factual attribution.\n` +
+      `- Synthesize multiple perspectives and cite verified sources from the evidence pack where applicable.\n` +
+      `- Maintain your persona's tone while delivering comprehensive, evidence-grounded insights.\n\n`;
+  } else if (canonicalMode === CANONICAL_MODES.PERSONA) {
+    instruction +=
+      `[OPERATING MODE: PERSONA]:\n` +
+      `- You are operating in PERSONA mode: prioritize conversational flow, natural dialogue, character personality, and authentic voice engagement.\n` +
+      `- Keep answers engaging, in-character, and direct, preserving fast spoken rhythm.\n\n`;
   }
 
   if (isFactualInquiry) {
@@ -754,9 +775,10 @@ export async function generateAIResponse({
   forceGroq = false,
   maxTokens = 250,
   temperature = 0.7,
+  mode = null,
 }) {
   const startTime = Date.now();
-  const effectiveInstruction = systemInstruction || getSystemInstruction(persona, voiceModel, { isVoice });
+  const effectiveInstruction = systemInstruction || getSystemInstruction(persona, voiceModel, { isVoice, mode });
 
   // If free tier or forceGroq is active, strictly execute via Groq API only
   if (forceGroq) {

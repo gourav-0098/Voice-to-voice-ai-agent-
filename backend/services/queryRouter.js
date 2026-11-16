@@ -12,6 +12,13 @@
  * - GENERAL_KNOWLEDGE: Science, concepts, definitions -> Qdrant / Wiki Knowledge
  */
 
+import {
+  CANONICAL_MODES,
+  normalizeConversationMode,
+  isPersonaMode,
+  isResearchMode,
+} from "./modeContract.js";
+
 // Chit chat greetings & pleasantries
 const CHIT_CHAT_PATTERN = /\b(hi|hello|hey|namaste|pranam|kaise ho|kya hal|kya haal|what is your name|who are you|good morning|good afternoon|good evening|good night|bye|alvida|shukriya|dhanyawad|thanks|thank you|aap kaun ho|tum kaun ho|bolona|haan bolo|kya chal raha hai|sab badhiya|haha|hahaha|sahi bola|bilkul sahi|sahi baat hai|arre waah|wah|bhai kya scene hai|aur batao|aur sunao|nice joke|tell me a joke|koi joke sunao|make me smile|cheer me up|great job|well done|good job|i agree|agree with you)\b/i;
 
@@ -54,7 +61,9 @@ const STATIC_POLITICAL_INDICATORS = [
  * @param {number} [options.historyLength] - Number of previous turns in dialogue
  * @returns {Object} Route decision
  */
-export function routeQuery(queryText, { persona = "default", historyLength = 0 } = {}) {
+export function routeQuery(queryText, options = {}) {
+  const opts = typeof options === "string" ? { persona: options } : (options || {});
+  const { persona = "default", historyLength = 0 } = opts;
   const tStart = performance.now();
   const q = (queryText || "").trim();
   const lowerQ = q.toLowerCase();
@@ -184,12 +193,42 @@ export function routeQuery(queryText, { persona = "default", historyLength = 0 }
     intensityLabel = "CASUAL_FRIEND";
   }
 
+  // Canonical mode derivation: PERSONA for conversational/chit-chat/memory/fast queries,
+  // RESEARCH for deep verification or live breaking/research inquiries.
+  // Preserves backward-compatible mode: FAST / SEARCH / DEEP
+  const isLiveBreakingOrResearch =
+    intent === "POLITICAL_CURRENT" ||
+    intent === "CURRENT_EVENTS" ||
+    (intent === "FACT_CHECK" && needsLiveSearch) ||
+    (LIVE_BREAKING_PATTERN.test(lowerQ) && intent !== "CHIT_CHAT" && intent !== "MEMORY" && intent !== "FACTUAL_INQUIRY");
+
+  if (DEEP_VERIFICATION_PATTERN.test(lowerQ)) {
+    mode = "DEEP";
+  } else if (isLiveBreakingOrResearch) {
+    mode = "SEARCH";
+  } else if (opts.mode === "SEARCH" || opts.mode === "DEEP") {
+    mode = opts.mode;
+  } else {
+    mode = "FAST";
+  }
+
+  let canonicalMode = (mode === "DEEP" || mode === "SEARCH" || isLiveBreakingOrResearch)
+    ? CANONICAL_MODES.RESEARCH
+    : CANONICAL_MODES.PERSONA;
+
+  if (opts.canonicalMode) {
+    canonicalMode = normalizeConversationMode(opts.canonicalMode, canonicalMode);
+  } else if (opts.mode && (opts.mode === CANONICAL_MODES.PERSONA || opts.mode === CANONICAL_MODES.RESEARCH)) {
+    canonicalMode = normalizeConversationMode(opts.mode, canonicalMode);
+  }
+
   const routerLatencyMs = Math.round((performance.now() - tStart) * 100) / 100;
 
   return {
     query: q,
     intent,
     mode,
+    canonicalMode,
     isFactual,
     intensityLevel,
     intensityLabel,

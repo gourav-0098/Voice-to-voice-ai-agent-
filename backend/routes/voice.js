@@ -23,6 +23,13 @@ import { toolRouter } from "../tools/toolRouter.js";
 import { resolveTopicContinuity } from "../services/research/researchTopicMemory.js";
 import { detectPersistentLanguage } from "../services/aiService.js";
 
+import {
+  CANONICAL_MODES,
+  normalizeConversationMode,
+  isPersonaMode,
+  isResearchMode,
+} from "../services/modeContract.js";
+
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
 
@@ -32,6 +39,63 @@ const upload = multer({
   limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB max memory limit
   storage: multer.memoryStorage(),
 });
+
+// Helper to extract raw mode from recent conversation history turns
+function extractHistoryMode(history) {
+  if (!Array.isArray(history) || history.length === 0) return null;
+  for (let i = history.length - 1; i >= 0; i--) {
+    const h = history[i];
+    if (h) {
+      if (h.mode !== undefined && h.mode !== null && String(h.mode).trim() !== "") {
+        return h.mode;
+      }
+      if (h.canonicalMode !== undefined && h.canonicalMode !== null && String(h.canonicalMode).trim() !== "") {
+        return h.canonicalMode;
+      }
+      if (h.thinkingMode !== undefined && h.thinkingMode !== null) {
+        return h.thinkingMode ? CANONICAL_MODES.RESEARCH : CANONICAL_MODES.PERSONA;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Resolves the canonical mode from the request payload, topicState, and history.
+ *
+ * Rules:
+ * 1. Explicit mode (req.body.mode) takes precedence (preserves user explicit choice).
+ * 2. Legacy thinkingMode (req.body.thinkingMode) used if mode not provided.
+ * 3. TopicState mode inherited if present.
+ * 4. Client / DB history turns mode inherited if present.
+ * 5. Falls back to documented default CANONICAL_MODES.PERSONA.
+ *
+ * @param {Object} body - Request body
+ * @param {Object|null} topicState - Topic state object
+ * @param {Array} [history] - Conversation history
+ * @returns {string} Canonical mode ("PERSONA" | "RESEARCH")
+ */
+function resolveRequestCanonicalMode(body = {}, topicState = null, history = []) {
+  if (body && body.mode !== undefined && body.mode !== null && String(body.mode).trim() !== "") {
+    return normalizeConversationMode(body.mode, CANONICAL_MODES.PERSONA);
+  }
+
+  if (body && body.thinkingMode !== undefined && body.thinkingMode !== null) {
+    return normalizeConversationMode(body.thinkingMode, CANONICAL_MODES.PERSONA);
+  }
+
+  const sessionTopicState = topicState || body?.topicState;
+  if (sessionTopicState?.mode) {
+    return normalizeConversationMode(sessionTopicState.mode, CANONICAL_MODES.PERSONA);
+  }
+
+  const historyMode = extractHistoryMode(history) || extractHistoryMode(body?.history);
+  if (historyMode !== null && historyMode !== undefined && String(historyMode).trim() !== "") {
+    return normalizeConversationMode(historyMode, CANONICAL_MODES.PERSONA);
+  }
+
+  return CANONICAL_MODES.PERSONA;
+}
 
 // Helper to compute stable guest identifier from request
 function getGuestIdentifier(req) {
@@ -234,6 +298,26 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
       : !Boolean(req.body?.textOnly);
     const userScopedId = user?._id ? String(user._id) : null;
 
+    // 1. Normalize Multi-Turn Client History
+    const rawClientHistory = Array.isArray(req.body.history) ? req.body.history.slice(-8) : [];
+    const clientHistory = rawClientHistory.length > 0
+      ? rawClientHistory.map((h) => ({
+          role: h.role === "assistant" || h.sender === "assistant" || h.sender === "model" ? "assistant" : "user",
+          text: String(h.text || h.content || "").replace(/[*#`_~[\]]/g, "").slice(0, 1500),
+          mode: h.mode || h.canonicalMode || undefined,
+        })).filter((h) => h.text.trim().length > 0)
+      : [];
+
+    // 2. Resolve Multi-Turn Topic Continuity, Follow-Ups, and User Corrections (< 1ms)
+    const topicResolution = resolveTopicContinuity(userText, req.body.topicState || null, clientHistory);
+    const effectiveText = topicResolution.resolvedQuery || userText;
+
+    // 2b. Canonical Mode Resolution at Request Entry
+    const canonicalMode = resolveRequestCanonicalMode(req.body, req.body.topicState || topicResolution.topicState, clientHistory);
+
+    // Initial SSE Telemetry: notify client of active canonical mode immediately
+    sendEvent("mode", { mode: canonicalMode });
+
     // 0. Fast Semantic Query Cache Check (< 3ms response, zero LLM cost) - Scoped to User
     const cachedHit = semanticCache.get(userText, null, selectedPersona, selectedVoiceModel, userScopedId);
     if (cachedHit) {
@@ -265,23 +349,11 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
         isGuest,
         ragSource: cachedHit.ragSource,
         groundingDetails: cachedHit.groundingDetails,
+        mode: canonicalMode,
       });
       res.end();
       return;
     }
-
-    // 1. Normalize Multi-Turn Client History
-    const rawClientHistory = Array.isArray(req.body.history) ? req.body.history.slice(-8) : [];
-    const clientHistory = rawClientHistory.length > 0
-      ? rawClientHistory.map((h) => ({
-          role: h.role === "assistant" || h.sender === "assistant" || h.sender === "model" ? "assistant" : "user",
-          text: String(h.text || h.content || "").replace(/[*#`_~[\]]/g, "").slice(0, 1500),
-        })).filter((h) => h.text.trim().length > 0)
-      : [];
-
-    // 2. Resolve Multi-Turn Topic Continuity, Follow-Ups, and User Corrections (< 1ms)
-    const topicResolution = resolveTopicContinuity(userText, req.body.topicState || null, clientHistory);
-    const effectiveText = topicResolution.resolvedQuery || userText;
 
     if (topicResolution.requiresClarification && topicResolution.clarificationPrompt) {
       sendEvent("token", { token: topicResolution.clarificationPrompt });
@@ -293,6 +365,7 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
         sentenceCount: 1,
         quota,
         isGuest,
+        mode: canonicalMode,
       });
       res.end();
       return;
@@ -302,12 +375,10 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
 
     // 3. Fast Deterministic Query Intelligence Router (< 2ms)
     const route = routeQuery(effectiveText, { persona: selectedPersona, historyLength: clientHistory.length });
-    console.log(`🧭 [SSE ROUTE] Intent: ${route.intent} | Mode: ${route.mode} | NeedsRAG: ${route.needsRag} | NeedsLiveSearch: ${route.needsLiveSearch} (${route.routerLatencyMs}ms)`);
+    console.log(`🧭 [SSE ROUTE] Intent: ${route.intent} | Mode: ${route.mode} | CanonicalMode: ${canonicalMode} | NeedsRAG: ${route.needsRag} | NeedsLiveSearch: ${route.needsLiveSearch} (${route.routerLatencyMs}ms)`);
 
-    const explicitMode = req.body?.mode ? String(req.body.mode).toUpperCase() : (req.body?.thinkingMode !== undefined ? (req.body.thinkingMode ? "THINKING" : "FAST") : null);
     const effort = req.body?.effort || "MEDIUM";
     const thinkingLevel = req.body?.thinkingLevel || "STANDARD";
-    const selectedMode = explicitMode ? (explicitMode === "THINKING" ? "SEARCH" : explicitMode) : (route.mode === "DEEP" ? "SEARCH" : "FAST");
 
     const intentInfo = classifyResearchIntent(effectiveText);
     const deterministicRoute = toolRouter.route(effectiveText);
@@ -315,24 +386,28 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
       intentInfo.intent === RESEARCH_INTENTS.CONVERSATIONAL_CONTROL ||
       intentInfo.intent === RESEARCH_INTENTS.CAPABILITY_INQUIRY;
 
-    const isHighEffort = effort === "HIGH" || effort === "MAX";
-    const isDeepQuery = effectiveText.length > 150 || /design|architect|implement|analyze|synthesize|compare|evaluate|debug|refactor|blueprint|roadmap|report|code|words/i.test(effectiveText);
-
-    // Conversational small-talk/banter bypasses expensive search loops even in SEARCH mode
+    // Conversational small-talk/banter bypasses expensive search loops even in RESEARCH mode
     const isPureChitchat = route.intent === "CHIT_CHAT" && !route.needsLiveSearch && !route.needsRag;
 
-    const shouldUseThinkingLoop =
-      !isPureChitchat &&
-      (selectedMode === "SEARCH" ||
-      isHighEffort ||
-      (selectedMode !== "FAST" && isDeepQuery) ||
-      deterministicRoute.shouldRoute ||
-      isControlOrCapability);
+    // Thinking loop governance:
+    // - If canonical mode is PERSONA: NEVER enter multi-query web research loop! Only deterministic tools
+    //   (weather, calc, time, stock) execute on fast path, or conversational exit.
+    //   Thinking effort in PERSONA mode must NEVER escalate mode into RESEARCH.
+    // - If canonical mode is RESEARCH: Execute research thinking loop (unless pure chitchat).
+    let shouldUseThinkingLoop = false;
+    if (isResearchMode(canonicalMode)) {
+      shouldUseThinkingLoop = !isPureChitchat;
+    } else {
+      shouldUseThinkingLoop = Boolean(deterministicRoute.shouldRoute || isControlOrCapability);
+    }
 
     // Autonomous Search Mode or Deterministic Fast-Path / High-Effort Reasoning
     if (shouldUseThinkingLoop) {
-      console.log(`🔍 [SSE STREAM] Thinking Loop Activated (Mode: ${selectedMode}, Effort: ${effort}) for: "${effectiveText.slice(0, 50)}"`);
-      sendEvent("mode", { mode: selectedMode === "SEARCH" ? "SEARCH" : "FAST", title: "Thinking Loop Activated" });
+      console.log(`🔍 [SSE STREAM] Thinking Loop Activated (Mode: ${canonicalMode}, Effort: ${effort}) for: "${effectiveText.slice(0, 50)}"`);
+      sendEvent("mode", {
+        mode: canonicalMode,
+        title: isResearchMode(canonicalMode) ? "Thinking Loop Activated" : "Fast Tool Resolution",
+      });
 
       const thinkingResult = await runThinkingLoop({
         query: effectiveText,
@@ -340,7 +415,7 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
         voiceModel: selectedVoiceModel,
         history: clientHistory,
         forceGroq: isGuest,
-        mode: selectedMode,
+        mode: canonicalMode,
         effort,
         thinkingLevel,
         isVoice: isSpokenResponse,
@@ -427,6 +502,7 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
         citations: thinkingResult.citations,
         latencyWaterfall: thinkingResult.latencyWaterfall || null,
         urlObservability: thinkingResult.urlObservability || [],
+        mode: canonicalMode,
       });
 
       res.end();
@@ -602,6 +678,7 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
       groundingDetails: adaptiveRag.groundingDetails,
       citations: evidencePack?.uiCitations || [],
       confidence: evidencePack?.confidenceLevel || "HIGH",
+      mode: canonicalMode,
       telemetry: {
         routeMs: route.routerLatencyMs,
         ragMs: adaptiveRag.latencyMs || 0,
@@ -701,6 +778,33 @@ router.post("/", voiceLimiter, optionalVerifyToken, async (req, res) => {
     const selectedVoice = req.body?.voiceModel || req.body?.voice || "sarvam-aditya";
     const userScopedId = user?._id ? String(user._id) : null;
 
+    // 2. Retrieve recent conversation history
+    let recentHistory = [];
+    const rawClientHistory = Array.isArray(req.body.history) ? req.body.history : [];
+    if (rawClientHistory.length > 0) {
+      recentHistory = rawClientHistory.slice(-8).map((h) => ({
+        role: h.role === "assistant" || h.sender === "assistant" || h.sender === "model" ? "assistant" : "user",
+        text: String(h.text || h.content || "").replace(/[*#`_~[\]]/g, "").slice(0, 1500),
+        mode: h.mode || h.canonicalMode || undefined,
+      })).filter((h) => h.text.trim().length > 0);
+      console.log(`✅ [VOICE CHECKPOINT 4] Using ${recentHistory.length} active session history items from client`);
+    } else if (user?._id) {
+      console.log("📍 [VOICE CHECKPOINT 4] Fetching recent conversation turns from MongoDB...");
+      try {
+        recentHistory = await Conversation.getRecentTurns(user._id, 8);
+        console.log(`✅ [VOICE CHECKPOINT 4] Retrieved ${recentHistory.length} previous history items from MongoDB`);
+      } catch (historyErr) {
+        console.warn("⚠️ History fetch warning, proceeding without history:", historyErr.message);
+      }
+    }
+
+    // 2b. Resolve Multi-Turn Topic Continuity, Follow-Ups, and User Corrections (< 1ms)
+    const topicResolution = resolveTopicContinuity(prompt, req.body.topicState || null, recentHistory);
+    const effectivePrompt = topicResolution.resolvedQuery || prompt;
+
+    // 2c. Canonical Mode Resolution at Request Entry
+    const canonicalMode = resolveRequestCanonicalMode(req.body, req.body.topicState || topicResolution.topicState, recentHistory);
+
     // 1.5. Fast Semantic Query Cache Check (< 3ms response, zero LLM cost) - User Scoped
     const cachedHit = semanticCache.get(prompt, null, selectedPersona, selectedVoice, userScopedId);
     if (cachedHit) {
@@ -721,30 +825,9 @@ router.post("/", voiceLimiter, optionalVerifyToken, async (req, res) => {
         groundingDetails: cachedHit.groundingDetails,
         ragLatencyMs: 0,
         cached: true,
+        mode: canonicalMode,
       });
     }
-
-    // 2. Retrieve recent conversation history
-    let recentHistory = [];
-    if (Array.isArray(req.body.history) && req.body.history.length > 0) {
-      recentHistory = req.body.history.slice(-8).map((h) => ({
-        role: h.role === "assistant" || h.sender === "assistant" || h.sender === "model" ? "assistant" : "user",
-        text: String(h.text || h.content || "").replace(/[*#`_~[\]]/g, "").slice(0, 1500),
-      })).filter((h) => h.text.trim().length > 0);
-      console.log(`✅ [VOICE CHECKPOINT 4] Using ${recentHistory.length} active session history items from client`);
-    } else if (user?._id) {
-      console.log("📍 [VOICE CHECKPOINT 4] Fetching recent conversation turns from MongoDB...");
-      try {
-        recentHistory = await Conversation.getRecentTurns(user._id, 8);
-        console.log(`✅ [VOICE CHECKPOINT 4] Retrieved ${recentHistory.length} previous history items from MongoDB`);
-      } catch (historyErr) {
-        console.warn("⚠️ History fetch warning, proceeding without history:", historyErr.message);
-      }
-    }
-
-    // 2b. Resolve Multi-Turn Topic Continuity, Follow-Ups, and User Corrections (< 1ms)
-    const topicResolution = resolveTopicContinuity(prompt, req.body.topicState || null, recentHistory);
-    const effectivePrompt = topicResolution.resolvedQuery || prompt;
 
     if (topicResolution.requiresClarification && topicResolution.clarificationPrompt) {
       return res.json({
@@ -756,6 +839,7 @@ router.post("/", voiceLimiter, optionalVerifyToken, async (req, res) => {
         audio: null,
         userText: prompt,
         persona: selectedPersona,
+        mode: canonicalMode,
       });
     }
 
@@ -832,6 +916,7 @@ router.post("/", voiceLimiter, optionalVerifyToken, async (req, res) => {
         isVoice: isSpokenResponse,
         maxTokens: isSpokenResponse ? 250 : 2000,
         temperature: isFactualTurn ? 0.35 : 0.8,
+        mode: canonicalMode,
       }),
       factCheckService.analyzeTurnFactCheck({
         query: prompt,
@@ -909,6 +994,7 @@ router.post("/", voiceLimiter, optionalVerifyToken, async (req, res) => {
       toolUsed: aiResult.toolUsed || null,
       hasLongTermMemory: qdrantMemories.length > 0,
       memoryTurns: (recentHistory?.length || 0) / 2 + 1,
+      mode: canonicalMode,
     });
   } catch (error) {
     console.error("❌ [VOICE CHECKPOINT CRITICAL ERROR] Pipeline failure:", error.message || error);

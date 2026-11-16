@@ -26,6 +26,12 @@ import { executeAdaptiveResearch } from "./research/researchOrchestrator.js";
 import { queryNeedsRewrite, rewriteQueryForSearch, buildSearchRecoveryQuery } from "./research/researchQueryPlanner.js";
 import { resolveTopicContinuity } from "./research/researchTopicMemory.js";
 import {
+  CANONICAL_MODES,
+  normalizeConversationMode,
+  isPersonaMode,
+  isResearchMode,
+} from "./modeContract.js";
+import {
   MODES,
   EFFORT_LEVELS,
   REASONING_DEPTHS,
@@ -729,9 +735,13 @@ export async function runThinkingLoop({
   const t0 = performance.now();
   const thinkingSteps = [];
 
-  const normMode = mode ? normalizeMode(mode) : (thinkingMode !== undefined ? (thinkingMode ? MODES.SEARCH : MODES.FAST) : MODES.SEARCH);
+  const canonicalMode = normalizeConversationMode(mode !== undefined && mode !== null ? mode : (thinkingMode !== undefined ? thinkingMode : undefined));
   const normEffort = normalizeEffort(effort);
-  const budget = getExecutionBudget({ mode: normMode, effort: normEffort, query: query || "" });
+  const budget = getExecutionBudget({
+    mode: canonicalMode === CANONICAL_MODES.RESEARCH ? MODES.SEARCH : MODES.FAST,
+    effort: normEffort,
+    query: query || "",
+  });
 
   const fallbackRoute = (intensityLevel === null || !intensityLabel || isFactual === null)
     ? routeQuery(query, { persona, historyLength: Array.isArray(history) ? history.length : 0 })
@@ -762,6 +772,7 @@ export async function runThinkingLoop({
           intent: intentOverride,
           isFactual: factual,
           isVoice: Boolean(voiceOverride),
+          mode: canonicalMode,
         })
       : "You are Chatly, an intelligent conversational voice AI.";
     return raw
@@ -825,26 +836,33 @@ export async function runThinkingLoop({
       citations: [],
       thinkingSteps,
       totalDurationMs,
+      mode: canonicalMode,
+      effort: budget.effort,
+      reasoningDepth: budget.reasoningDepth,
     };
   }
 
   // =========================================================================
   // TIER 1: DETERMINISTIC FAST-PATH (< 2ms router -> 1 Tool -> 1 Fast LLM call)
   // Protected against complex, high-effort, multi-hop, or reasoning queries
+  // When in PERSONA mode: deterministic single tools (calculator, weather, time, stock)
+  // execute on fast path without mutating or changing active mode.
   // =========================================================================
-  const isHighEffort = budget.effort === "HIGH";
+  const isHighEffort = budget.effort === "HIGH" || budget.effort === "MAX";
   const hasComplexIntent =
     effectiveQuery.length > 70 ||
     /\b(?:trace|chain|causal|compare|contrast|why|how did|breakdown|reconcile|compute|calculate|timeline|for each|which of these|three intermediate|supply)\b/i.test(effectiveQuery) ||
     (effectiveQuery.includes(" and ") && !/^what is the (?:weather|temperature|price|quote)/i.test(effectiveQuery));
 
   const deterministicRoute = toolRouter.route(effectiveQuery);
-  if (
+  const isDeterministicTool =
     deterministicRoute.shouldRoute &&
     deterministicRoute.directExecution &&
-    deterministicRoute.toolName &&
-    !isHighEffort &&
-    !hasComplexIntent
+    deterministicRoute.toolName;
+
+  if (
+    isDeterministicTool &&
+    (canonicalMode === CANONICAL_MODES.PERSONA || (!isHighEffort && !hasComplexIntent))
   ) {
     const directTool = deterministicRoute.toolName;
     const directArgs = deterministicRoute.args || {};
@@ -955,6 +973,9 @@ ${recoveryMandate ? recoveryMandate : "- Answer the user's question directly usi
       citations: [],
       thinkingSteps,
       totalDurationMs,
+      mode: canonicalMode,
+      effort: budget.effort,
+      reasoningDepth: budget.reasoningDepth,
     };
   }
 
@@ -1086,6 +1107,9 @@ Do NOT search the web or cite external websites.`;
       thinkingSteps,
       totalDurationMs,
       control: intentInfo.control || null,
+      mode: canonicalMode,
+      effort: budget.effort,
+      reasoningDepth: budget.reasoningDepth,
     };
   }
 
@@ -1108,10 +1132,11 @@ Do NOT search the web or cite external websites.`;
     intentInfo.intent === RESEARCH_INTENTS.MULTI_SOURCE_ANALYSIS;
 
   // =========================================================================
-  // FAST MODE: Latency-optimized, direct model knowledge or single search tool
-  // No multi-query planning, no deep reasoning, no adaptive loop
+  // FAST / PERSONA MODE: Latency-optimized, direct model knowledge or single search tool
+  // When in PERSONA mode, multi-query planning and autonomous research loops are bypassed.
+  // Effort scales internal reasoning depth without converting mode into RESEARCH.
   // =========================================================================
-  if (budget.mode === MODES.FAST) {
+  if (canonicalMode === CANONICAL_MODES.PERSONA || budget.mode === MODES.FAST) {
     let fastReply = "";
     const isCurrentFact = intentInfo.intent === RESEARCH_INTENTS.CURRENT_FACT || intentInfo.requiresCurrentDate;
 
@@ -1121,7 +1146,7 @@ Do NOT search the web or cite external websites.`;
       recordStep({
         phase: "SYNTHESIS",
         title: "Fast Knowledge Synthesis",
-        thought: `FAST Mode: Direct knowledge resolution via ${budget.modelTier === "REASONING" ? COGNITIVE_MODELS.REASONING_MODEL : COGNITIVE_MODELS.FAST_MODEL}. Effort: ${budget.effort}. Zero research loops.`,
+        thought: `${canonicalMode} Mode: Direct knowledge resolution via ${budget.modelTier === "REASONING" ? COGNITIVE_MODELS.REASONING_MODEL : COGNITIVE_MODELS.FAST_MODEL}. Effort: ${budget.effort}. Zero research loops.`,
         status: "in_progress",
       });
 
@@ -1221,19 +1246,21 @@ Do NOT search the web or cite external websites.`;
       citations: allCitations,
       thinkingSteps,
       totalDurationMs,
-      mode: MODES.FAST,
+      mode: canonicalMode,
       effort: budget.effort,
-      researchMeta: { mode: MODES.FAST, effort: budget.effort, durationMs: totalDurationMs },
+      reasoningDepth: budget.reasoningDepth,
+      researchMeta: { mode: canonicalMode, effort: budget.effort, durationMs: totalDurationMs },
     };
   }
 
   // =========================================================================
-  // SEARCH MODE: Adaptive Research Pipeline
-  // SEARCH: Evidence-driven multi-query research with internal reasoning depth scaled by Effort
+  // RESEARCH MODE: Adaptive Research Pipeline
+  // Evidence-driven multi-query research with internal reasoning depth scaled by Effort
+  // Multi-query planning and autonomous research loops are ONLY run in RESEARCH mode.
   // =========================================================================
   const shouldRunAdaptiveResearch =
-    budget.mode === MODES.SEARCH ||
-    requiresMultiQueryResearch;
+    canonicalMode === CANONICAL_MODES.RESEARCH &&
+    (budget.mode === MODES.SEARCH || requiresMultiQueryResearch);
 
   if (shouldRunAdaptiveResearch) {
     recordStep({
@@ -1327,7 +1354,7 @@ Do NOT search the web or cite external websites.`;
     qwenGapData = { sufficient: detEvidence.passed, conflicts: [] };
     researchMeta = {
       intent: intentInfo.intent,
-      mode: budget.mode,
+      mode: canonicalMode,
       effort: budget.effort,
       queriesUsed: 1,
       sourcesUsed: allCitations.length,
@@ -1373,6 +1400,7 @@ Do NOT search the web or cite external websites.`;
           intensityLabel: "CASUAL_FRIEND",
           intent: "FACTUAL_INQUIRY",
           isFactual: true,
+          mode: canonicalMode,
         })
       : "Answer directly, politely, and factually.";
 
@@ -1577,7 +1605,7 @@ User Query: "${effectiveQuery}"`;
     researchState: researchData?.researchState || null,
     telemetry: researchData?.telemetry || null,
     skippedTasks: researchData?.skippedTasks || [],
-    mode: budget.mode,
+    mode: canonicalMode,
     effort: budget.effort,
     reasoningDepth: budget.reasoningDepth,
   };
