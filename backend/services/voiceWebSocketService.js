@@ -20,7 +20,7 @@ import { classifyResearchIntent, RESEARCH_INTENTS } from "./research/researchInt
 import { toolRouter } from "../tools/toolRouter.js";
 
 // Helper to validate WebSocket Origin header
-function isAllowedWsOrigin(origin) {
+export function isAllowedWsOrigin(origin) {
   if (!origin) return true; // Direct non-browser clients (tests, CLI)
   const allowed = [
     "http://localhost:3000",
@@ -38,11 +38,50 @@ function isAllowedWsOrigin(origin) {
 }
 
 // Helper to compute stable hashed guest identifier
-function getWsGuestIdentifier(req, guestId = "") {
-  const clientIp = req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.socket?.remoteAddress || "client_ip";
-  const userAgent = (req.headers["user-agent"] || "").slice(0, 100);
+export function getWsGuestIdentifier(req, guestId = "") {
+  const clientIp = req?.headers?.["x-forwarded-for"]?.split(",")?.[0]?.trim() || req?.socket?.remoteAddress || "client_ip";
+  const userAgent = (req?.headers?.["user-agent"] || "").slice(0, 100);
   const rawId = String(guestId || "").slice(0, 64);
   return "guest_" + crypto.createHash("sha256").update(`${clientIp}:${userAgent}:${rawId}`).digest("hex").slice(0, 24);
+}
+
+/**
+ * Shared WebSocket Upgrade Router for the HTTP server.
+ * Allows multiple distinct WebSocket paths (/ws/voice, /ws/live) to coexist cleanly
+ * on a single Node HTTP server without path collision or 400 Bad Request drops.
+ */
+export function registerWsEndpoint(httpServer, path, wss, verifyFn) {
+  if (!httpServer._wsEndpoints) {
+    httpServer._wsEndpoints = new Map();
+    httpServer.on("upgrade", (req, socket, head) => {
+      const pathname = (req.url || "").split("?")[0];
+      const entry = httpServer._wsEndpoints.get(pathname);
+      if (entry) {
+        const { wss: targetWss, verify } = entry;
+        if (typeof verify === "function") {
+          const origin = req.headers["origin"];
+          verify({ origin, req }, (allowed, code, message) => {
+            if (!allowed) {
+              socket.write(`HTTP/1.1 ${code || 403} ${message || "Forbidden"}\r\n\r\n`);
+              socket.destroy();
+              return;
+            }
+            targetWss.handleUpgrade(req, socket, head, (ws) => {
+              targetWss.emit("connection", ws, req);
+            });
+          });
+        } else {
+          targetWss.handleUpgrade(req, socket, head, (ws) => {
+            targetWss.emit("connection", ws, req);
+          });
+        }
+      } else {
+        socket.write("HTTP/1.1 404 Not Found\r\n\r\n");
+        socket.destroy();
+      }
+    });
+  }
+  httpServer._wsEndpoints.set(path, { wss, verify: verifyFn });
 }
 
 /**
@@ -51,17 +90,17 @@ function getWsGuestIdentifier(req, guestId = "") {
  */
 export function setupVoiceWebSocket(httpServer) {
   const wss = new WebSocketServer({
-    server: httpServer,
-    path: "/ws/voice",
+    noServer: true,
     maxPayload: 64 * 1024, // 64 KB limit to prevent WebSocket memory exhaustion DoS
-    verifyClient: ({ origin, req }, callback) => {
-      const clientOrigin = origin || req.headers["origin"];
-      if (clientOrigin && !isAllowedWsOrigin(clientOrigin)) {
-        console.warn(`⛔ [WS REJECTED] Disallowed origin: ${clientOrigin}`);
-        return callback(false, 403, "Forbidden Origin");
-      }
-      return callback(true);
-    },
+  });
+
+  registerWsEndpoint(httpServer, "/ws/voice", wss, ({ origin, req }, callback) => {
+    const clientOrigin = origin || req?.headers?.["origin"];
+    if (clientOrigin && !isAllowedWsOrigin(clientOrigin)) {
+      console.warn(`⛔ [WS REJECTED] Disallowed origin: ${clientOrigin}`);
+      return callback(false, 403, "Forbidden Origin");
+    }
+    return callback(true);
   });
 
   console.log("⚡ [WEBSOCKET] Hardened Real-Time Voice WebSocket server attached to /ws/voice");
@@ -479,4 +518,7 @@ export function setupVoiceWebSocket(httpServer) {
 
 export default {
   setupVoiceWebSocket,
+  isAllowedWsOrigin,
+  getWsGuestIdentifier,
+  registerWsEndpoint,
 };

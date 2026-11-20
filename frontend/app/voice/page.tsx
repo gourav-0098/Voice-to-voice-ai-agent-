@@ -13,6 +13,15 @@ import SettingsPanel from "./components/SettingsPanel";
 import { exportConversationTranscript, exportAudioFile } from "./utils/exportUtils";
 import { FactCheckHUD, FactCheckData } from "./components/FactCheckHUD";
 import { ThinkingLiveStepper, ThinkingAccordion, ThinkingStep } from "./components/ThinkingHUD";
+import { VoiceOrb } from "../components/voice/VoiceOrb";
+import { ChatMessages } from "../components/voice/ChatMessages";
+import { VoiceControls } from "../components/voice/VoiceControls";
+import { ChatMessage } from "../components/voice/ChatMessage";
+import { Button } from "../components/ui/Button";
+import { Badge } from "../components/ui/Badge";
+import { ToastContainer } from "../components/ui/Toast";
+import { useToast } from "../components/ui/use-toast";
+import { useGeminiLive } from "./hooks/useGeminiLive";
 
 // Extend Window interface for Web Speech API
 declare global {
@@ -462,18 +471,24 @@ export default function VoicePage() {
   const [activeFactCheck, setActiveFactCheck] = useState<FactCheckData | null>(null);
   const [isFactCheckHudEnabled, setIsFactCheckHudEnabled] = useState<boolean>(true);
 
-  // Exactly 2 Explicit Operating Modes: FAST, SEARCH
-  const [operatingMode, setOperatingMode] = useState<"FAST" | "SEARCH">(() => {
+  // Operating Modes: PERSONA (Gemini Live /ws/live) vs RESEARCH (Cascade /ws/voice)
+  const [operatingMode, setOperatingMode] = useState<"PERSONA" | "RESEARCH" | "FAST" | "SEARCH">(() => {
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("chatly_operating_mode");
-      if (saved === "FAST" || saved === "SEARCH") return saved as any;
-      if (saved === "THINKING") return "SEARCH";
+      if (saved === "PERSONA" || saved === "FAST") return "PERSONA";
+      if (saved === "RESEARCH" || saved === "SEARCH") return "RESEARCH";
+      if (saved === "THINKING") return "RESEARCH";
       const legacy = localStorage.getItem("chatly_thinking_mode");
-      if (legacy === "true") return "SEARCH";
+      if (legacy === "true") return "RESEARCH";
     }
-    return "FAST";
+    return "PERSONA";
   });
-  const operatingModeRef = useRef<"FAST" | "SEARCH">(operatingMode);
+  const operatingModeRef = useRef<"PERSONA" | "RESEARCH" | "FAST" | "SEARCH">(operatingMode);
+
+  const isPersonaMode = operatingMode === "PERSONA" || operatingMode === "FAST";
+  const isResearchMode = operatingMode === "RESEARCH" || operatingMode === "SEARCH";
+  const isPersonaModeRef = useRef<boolean>(isPersonaMode);
+  const isResearchModeRef = useRef<boolean>(isResearchMode);
 
   // Global Effort Control shared by both modes: LOW, MEDIUM, HIGH, MAX
   const [effortLevel, setEffortLevel] = useState<"LOW" | "MEDIUM" | "HIGH" | "MAX">(() => {
@@ -488,23 +503,26 @@ export default function VoicePage() {
   const [currentThinkingSteps, setCurrentThinkingSteps] = useState<ThinkingStep[]>([]);
   const [showEffortPopover, setShowEffortPopover] = useState<boolean>(false);
 
-  const isThinkingMode = operatingMode === "SEARCH";
+  const isThinkingMode = isResearchMode;
   const isThinkingModeRef = useRef<boolean>(isThinkingMode);
 
   useEffect(() => {
     operatingModeRef.current = operatingMode;
-    isThinkingModeRef.current = operatingMode === "SEARCH";
+    isPersonaModeRef.current = operatingMode === "PERSONA" || operatingMode === "FAST";
+    isResearchModeRef.current = operatingMode === "RESEARCH" || operatingMode === "SEARCH";
+    isThinkingModeRef.current = isResearchModeRef.current;
   }, [operatingMode]);
 
   useEffect(() => {
     effortLevelRef.current = effortLevel;
   }, [effortLevel]);
 
-  const handleSetOperatingMode = useCallback((m: "FAST" | "SEARCH") => {
-    setOperatingMode(m);
+  const handleSetOperatingMode = useCallback((m: "PERSONA" | "RESEARCH" | "FAST" | "SEARCH") => {
+    const normalized = m === "PERSONA" || m === "FAST" ? "PERSONA" : "RESEARCH";
+    setOperatingMode(normalized);
     try {
-      localStorage.setItem("chatly_operating_mode", m);
-      localStorage.setItem("chatly_thinking_mode", String(m === "SEARCH"));
+      localStorage.setItem("chatly_operating_mode", normalized);
+      localStorage.setItem("chatly_thinking_mode", String(normalized === "RESEARCH"));
     } catch (_) {}
   }, []);
 
@@ -517,10 +535,10 @@ export default function VoicePage() {
 
   const cycleOperatingMode = useCallback(() => {
     setOperatingMode((prev) => {
-      const next: "FAST" | "SEARCH" = prev === "FAST" ? "SEARCH" : "FAST";
+      const next = prev === "PERSONA" || prev === "FAST" ? "RESEARCH" : "PERSONA";
       try {
         localStorage.setItem("chatly_operating_mode", next);
-        localStorage.setItem("chatly_thinking_mode", String(next === "SEARCH"));
+        localStorage.setItem("chatly_thinking_mode", String(next === "RESEARCH"));
       } catch (_) {}
       return next;
     });
@@ -633,6 +651,95 @@ export default function VoicePage() {
     selectedLanguageRef.current = selectedLanguage;
   }, [selectedLanguage]);
 
+  // Gemini Live Hook for PERSONA Mode (/ws/live)
+  const geminiLive = useGeminiLive({
+    persona: selectedPersona,
+    voiceModel: selectedVoice,
+    language: selectedLanguage,
+    token: typeof window !== "undefined" ? localStorage.getItem("chatly_token") : null,
+    onUserTranscript: (transcript, isFinal) => {
+      if (isPersonaModeRef.current) {
+        if (!isFinal) {
+          setInterimText(transcript);
+        } else {
+          setInterimText("");
+          const userMsg: ChatMessage = {
+            id: `user-${Date.now()}`,
+            sender: "user",
+            text: transcript,
+            timestamp: new Date(),
+          };
+          setMessages((prev) => [...prev, userMsg]);
+        }
+      }
+    },
+    onModelTranscript: (tokenOrFull, isFinal) => {
+      if (isPersonaModeRef.current) {
+        const activeId = activeAiMsgIdRef.current;
+        if (!activeId) {
+          const newId = `ai-${Date.now()}`;
+          activeAiMsgIdRef.current = newId;
+          currentStreamTextRef.current = tokenOrFull;
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: newId,
+              sender: "ai",
+              text: tokenOrFull,
+              timestamp: new Date(),
+              model: "Gemini 3.8 Live",
+            },
+          ]);
+          setAiResponse(tokenOrFull);
+        } else {
+          currentStreamTextRef.current += tokenOrFull;
+          const full = currentStreamTextRef.current;
+          setMessages((prev) =>
+            prev.map((m) => (m.id === activeId ? { ...m, text: full } : m))
+          );
+          setAiResponse(full);
+        }
+      }
+    },
+    onInterrupted: () => {
+      if (isPersonaModeRef.current) {
+        currentStreamTextRef.current = "";
+        activeAiMsgIdRef.current = null;
+      }
+    },
+    onTurnComplete: () => {
+      if (isPersonaModeRef.current) {
+        currentStreamTextRef.current = "";
+        activeAiMsgIdRef.current = null;
+        if (handsFreeRef.current && isStartedRef.current) {
+          setTimeout(() => {
+            if (isPersonaModeRef.current) {
+              geminiLive.startRecording();
+            }
+          }, 400);
+        }
+      }
+    },
+    onError: (errMsg) => {
+      if (isPersonaModeRef.current) {
+        setError(errMsg);
+      }
+    },
+  });
+
+  const effectiveListening = isPersonaMode ? geminiLive.isListening : listening;
+  const effectiveAiSpeaking = isPersonaMode ? geminiLive.isSpeaking : isAiSpeaking;
+  const effectiveAiLoading = isPersonaMode ? geminiLive.isProcessing : isAiLoading;
+
+  // Sync mode connections
+  useEffect(() => {
+    if (isStarted && isPersonaMode) {
+      geminiLive.connect();
+    } else if (!isPersonaMode) {
+      geminiLive.stopRecording();
+    }
+  }, [isStarted, isPersonaMode, geminiLive]);
+
   // User speech accumulation & silence debouncing refs
   const silenceTimeoutRef = useRef<any>(null);
   const currentQueryRef = useRef<string>("");
@@ -656,28 +763,62 @@ export default function VoicePage() {
   }, [currentUser]);
 
   useEffect(() => {
-    isAiSpeakingRef.current = isAiSpeaking;
-  }, [isAiSpeaking]);
+    isAiSpeakingRef.current = effectiveAiSpeaking;
+  }, [effectiveAiSpeaking]);
+
+  useEffect(() => {
+    listeningRef.current = effectiveListening;
+  }, [effectiveListening]);
 
   // Compute dynamic pipeline state for chips and visualizer
   useEffect(() => {
-    if (isAiSpeaking) {
-      setPipelineState("speaking");
-      setActiveAnalyser(speakerAnalyserRef.current || micAnalyserRef.current);
-    } else if (isAiLoading) {
-      setPipelineState("synthesizing");
-      setActiveAnalyser(null);
-    } else if (interimText) {
-      setPipelineState("transcribing");
-      setActiveAnalyser(micAnalyserRef.current);
-    } else if (listening) {
-      setPipelineState("listening");
-      setActiveAnalyser(micAnalyserRef.current);
+    if (isPersonaMode) {
+      if (geminiLive.isSpeaking) {
+        setPipelineState("speaking");
+        setActiveAnalyser(geminiLive.speakerAnalyser || geminiLive.micAnalyser);
+      } else if (geminiLive.isProcessing) {
+        setPipelineState("synthesizing");
+        setActiveAnalyser(null);
+      } else if (interimText) {
+        setPipelineState("transcribing");
+        setActiveAnalyser(geminiLive.micAnalyser);
+      } else if (geminiLive.isListening) {
+        setPipelineState("listening");
+        setActiveAnalyser(geminiLive.micAnalyser);
+      } else {
+        setPipelineState("idle");
+        setActiveAnalyser(null);
+      }
     } else {
-      setPipelineState("idle");
-      setActiveAnalyser(null);
+      if (isAiSpeaking) {
+        setPipelineState("speaking");
+        setActiveAnalyser(speakerAnalyserRef.current || micAnalyserRef.current);
+      } else if (isAiLoading) {
+        setPipelineState("synthesizing");
+        setActiveAnalyser(null);
+      } else if (interimText) {
+        setPipelineState("transcribing");
+        setActiveAnalyser(micAnalyserRef.current);
+      } else if (listening) {
+        setPipelineState("listening");
+        setActiveAnalyser(micAnalyserRef.current);
+      } else {
+        setPipelineState("idle");
+        setActiveAnalyser(null);
+      }
     }
-  }, [isAiSpeaking, isAiLoading, interimText, listening]);
+  }, [
+    isPersonaMode,
+    geminiLive.isSpeaking,
+    geminiLive.isProcessing,
+    geminiLive.isListening,
+    geminiLive.speakerAnalyser,
+    geminiLive.micAnalyser,
+    isAiSpeaking,
+    isAiLoading,
+    interimText,
+    listening,
+  ]);
 
   // Audio Stream Queue speaking listeners
   useEffect(() => {
@@ -790,6 +931,7 @@ export default function VoicePage() {
     const clamped = Math.max(0, Math.min(1, newVol));
     setVolume(clamped);
     volumeRef.current = clamped;
+    geminiLive.setVolume(clamped);
     if (typeof window !== "undefined") {
       localStorage.setItem("chatly_voice_volume", clamped.toString());
     }
@@ -814,6 +956,13 @@ export default function VoicePage() {
   };
 
   const handleToggleMute = () => {
+    if (isPersonaModeRef.current) {
+      const nextMuted = geminiLive.toggleMute();
+      setVoiceMuted(nextMuted);
+      voiceMutedRef.current = nextMuted;
+      return;
+    }
+
     if (voiceMuted) {
       const restoreVol = volume > 0 ? volume : 0.8;
       setVoiceMuted(false);
@@ -993,6 +1142,7 @@ export default function VoicePage() {
 
   // Text-To-Speech Interruption
   const stopAiSpeaking = useCallback(() => {
+    geminiLive.interrupt();
     if (activeAbortControllerRef.current) {
       try {
         activeAbortControllerRef.current.abort();
@@ -1263,6 +1413,11 @@ export default function VoicePage() {
     const aiMsgId = `ai-${Date.now()}`;
     activeAiMsgIdRef.current = aiMsgId;
     currentStreamTextRef.current = "";
+
+    if (isPersonaModeRef.current) {
+      geminiLive.sendTextMessage(promptText);
+      return;
+    }
     let ragSourceBadge: string | null = null;
     let currentGroundingDetails: any = null;
     let turnAudioBase64: string | null = null;
@@ -1945,6 +2100,10 @@ export default function VoicePage() {
   const stopListening = useCallback(
     (shouldFlush: boolean = true) => {
       manuallyStoppedRef.current = true;
+      if (isPersonaModeRef.current) {
+        geminiLive.stopRecording();
+        return;
+      }
       if (silenceTimeoutRef.current) {
         clearTimeout(silenceTimeoutRef.current);
         silenceTimeoutRef.current = null;
@@ -1977,6 +2136,15 @@ export default function VoicePage() {
     }
     currentQueryRef.current = "";
     setInterimText("");
+
+    if (isPersonaModeRef.current) {
+      activeAiMsgIdRef.current = null;
+      currentStreamTextRef.current = "";
+      geminiLive.connect().then(() => {
+        geminiLive.startRecording();
+      });
+      return;
+    }
 
     if (!micStreamRef.current) {
       setupAudioProbe().then((ok) => {
@@ -2029,10 +2197,18 @@ export default function VoicePage() {
   }, [startListening]);
 
   const toggleListening = () => {
-    if (listening) {
-      stopListening(true);
+    if (isPersonaMode) {
+      if (geminiLive.isListening) {
+        geminiLive.stopRecording();
+      } else {
+        startListening();
+      }
     } else {
-      startListening();
+      if (listening) {
+        stopListening(true);
+      } else {
+        startListening();
+      }
     }
   };
 
@@ -2041,6 +2217,9 @@ export default function VoicePage() {
     if (micReady) {
       setShowStartPopup(false);
       setIsStarted(true);
+      if (isPersonaModeRef.current) {
+        await geminiLive.connect();
+      }
     }
   };
 
@@ -2069,6 +2248,17 @@ export default function VoicePage() {
   };
 
   const isAdmin = currentUser?.role === "admin";
+  const { toast } = useToast();
+
+  // Wrap copyToClipboard with toast notification
+  const copyToClipboardWithToast = (text: string, id: string) => {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 2000);
+      toast({ title: "Copied", description: "Text copied to clipboard", variant: "success" });
+    }
+  };
 
   // =========================================================
   // SHARED SETTINGS PANEL PROPS
@@ -2311,6 +2501,11 @@ export default function VoicePage() {
                 <span className="hidden capitalize sm:inline">{pipelineUi.label}</span>
               </div>
 
+              {/* Explicit Mode Header Badge */}
+              <div className={`hidden sm:inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[11px] font-semibold transition ${isPersonaMode ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:border-emerald-400/30 dark:bg-emerald-400/10 dark:text-emerald-300" : "border-blue-500/30 bg-blue-500/10 text-blue-700 dark:border-blue-400/30 dark:bg-blue-400/10 dark:text-blue-300"}`}>
+                <span>{isPersonaMode ? "⚡ Gemini Live (Persona)" : "🔬 Research Mode (Cascade)"}</span>
+              </div>
+
               <button
                 type="button"
                 onClick={() => setIsDebateModalOpen(true)}
@@ -2377,34 +2572,64 @@ export default function VoicePage() {
             }`}
           >
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-              {/* Operating Mode */}
+              {/* Operating Mode Buttons */}
               <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100 p-0.5 text-[11px] dark:border-white/10 dark:bg-white/5">
                 <button
                   type="button"
-                  onClick={() => handleSetOperatingMode("FAST")}
-                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 font-semibold transition ${
-                    operatingMode === "FAST"
-                      ? "bg-white text-amber-600 shadow-xs dark:bg-zinc-800 dark:text-amber-400"
+                  onClick={() => handleSetOperatingMode("PERSONA")}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-semibold transition ${
+                    isPersonaMode
+                      ? "bg-white text-emerald-600 shadow-xs dark:bg-zinc-800 dark:text-emerald-400"
                       : "text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white"
                   }`}
-                  title="FAST — ultra-low latency conversation"
+                  title="Gemini Live (Persona) — Ultra-low latency native bidirectional voice over /ws/live"
                 >
                   <span>⚡</span>
-                  <span>Fast</span>
+                  <span>Gemini Live (Persona)</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleSetOperatingMode("SEARCH")}
-                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 font-semibold transition ${
-                    operatingMode === "SEARCH"
+                  onClick={() => handleSetOperatingMode("RESEARCH")}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-semibold transition ${
+                    isResearchMode
                       ? "bg-white text-blue-600 shadow-xs dark:bg-zinc-800 dark:text-blue-400"
                       : "text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white"
                   }`}
-                  title="SEARCH — adaptive multi-query research"
+                  title="Research Mode (Cascade) — Deep multi-step evidence & fact-checking over /ws/voice"
                 >
-                  <span>🔍</span>
-                  <span>Search</span>
+                  <span>🔬</span>
+                  <span>Research Mode (Cascade)</span>
                 </button>
+              </div>
+
+              {/* Explicit Mode Indicator Badge */}
+              <div
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold transition shadow-xs ${
+                  isPersonaMode
+                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:border-emerald-400/30 dark:bg-emerald-400/10 dark:text-emerald-300"
+                    : "border-blue-500/30 bg-blue-500/10 text-blue-700 dark:border-blue-400/30 dark:bg-blue-400/10 dark:text-blue-300"
+                }`}
+              >
+                <span className="relative flex h-2 w-2">
+                  <span
+                    className={`absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                      isPersonaMode ? "bg-emerald-400 animate-ping" : "bg-blue-400"
+                    }`}
+                  />
+                  <span
+                    className={`relative inline-flex h-2 w-2 rounded-full ${
+                      isPersonaMode ? "bg-emerald-500" : "bg-blue-500"
+                    }`}
+                  />
+                </span>
+                <span className="font-bold">
+                  {isPersonaMode ? "Gemini Live" : "Research Mode"}
+                </span>
+                <span className="text-[10px] opacity-75 font-normal">
+                  {isPersonaMode
+                    ? `• ${geminiLive.connectionState === "connected" ? (effectiveAiSpeaking ? "Speaking 24kHz" : effectiveListening ? "Listening 16kHz" : voiceMuted ? "Muted" : "Ready") : geminiLive.connectionState}`
+                    : "• Cascade STT/RAG/TTS"}
+                </span>
               </div>
 
               {/* Effort */}
@@ -2625,9 +2850,9 @@ export default function VoicePage() {
                       className={`w-full touch-manipulation select-none rounded-2xl px-6 py-3.5 text-sm font-semibold shadow-lg transition-all duration-150 active:scale-[0.97] sm:w-auto sm:rounded-full ${
                         !isStarted
                           ? "cursor-not-allowed border border-slate-200 bg-slate-100 text-slate-500 opacity-60 dark:border-white/5 dark:bg-white/5 dark:text-zinc-600"
-                          : listening
+                          : effectiveListening
                           ? "border border-rose-500 bg-rose-600 text-white shadow-rose-600/30 hover:bg-rose-700"
-                          : isAiSpeaking
+                          : effectiveAiSpeaking
                           ? "border border-amber-500/50 bg-amber-500/15 text-amber-700 hover:bg-amber-500/25 dark:text-amber-300"
                           : isDark
                           ? "bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 text-black shadow-emerald-500/20 hover:brightness-110"
@@ -2636,11 +2861,11 @@ export default function VoicePage() {
                     >
                       <span className="flex items-center justify-center gap-2">
                         <span className="text-base">{listening ? "⏹️" : "🎙️"}</span>
-                        <span>{listening ? "Stop & send" : isAiSpeaking ? "Barge in & speak" : "Start speaking"}</span>
+                        <span>{effectiveListening ? "Stop & send" : effectiveAiSpeaking ? "Barge in & speak" : "Start speaking"}</span>
                       </span>
                     </button>
 
-                    {isAiSpeaking && (
+                    {effectiveAiSpeaking && (
                       <button
                         type="button"
                         onClick={stopAiSpeaking}
@@ -3068,7 +3293,7 @@ export default function VoicePage() {
                     <button
                       type="button"
                       onClick={toggleListening}
-                      aria-label={listening ? "Stop voice input" : "Start voice input"}
+                      aria-label={effectiveListening ? "Stop voice input" : "Start voice input"}
                       className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border text-base transition active:scale-95 ${
                         listening
                           ? "border-rose-500/50 bg-rose-500/15 text-rose-500 dark:text-rose-300"
@@ -3084,16 +3309,16 @@ export default function VoicePage() {
                       value={manualInput}
                       onChange={(e) => setManualInput(e.target.value)}
                       placeholder={
-                        operatingMode === "SEARCH"
+                        isResearchMode
                           ? `Search live facts & deep research (${effortLevel.toLowerCase()} effort)…`
-                          : `Ask Chatly anything (${effortLevel.toLowerCase()} effort)…`
+                          : `Talk to Gemini Live (${selectedPersona}) in real time…`
                       }
                       className="min-w-0 flex-1 bg-transparent px-1.5 py-2 text-sm outline-none text-slate-900 placeholder:text-slate-500 dark:text-white dark:placeholder:text-zinc-500"
                     />
 
                     <button
                       type="submit"
-                      disabled={!manualInput.trim() || isAiLoading}
+                      disabled={!manualInput.trim() || effectiveAiLoading}
                       className={`shrink-0 rounded-xl px-4 py-2.5 text-xs font-semibold transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-30 ${
                         isDark ? "bg-white text-black hover:bg-zinc-200" : "bg-emerald-600 text-white hover:bg-emerald-700"
                       }`}
