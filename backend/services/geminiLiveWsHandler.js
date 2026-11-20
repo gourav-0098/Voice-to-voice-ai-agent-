@@ -14,8 +14,9 @@ import {
 export function sanitizeErrorForClient(msg) {
   if (!msg || typeof msg !== "string") return "An error occurred";
   return msg
+    .replace(/key=AIza[0-9A-Za-z_-]+/gi, "key=[REDACTED_API_KEY]")
     .replace(/AIza[0-9A-Za-z_-]+/g, "[REDACTED_API_KEY]")
-    .replace(/key=[^&\s]+/gi, "key=[REDACTED]")
+    .replace(/key=(?!\[REDACTED)[^&\s]+/gi, "key=[REDACTED]")
     .replace(/GEMINI_API_KEY[0-9_]*/gi, "[REDACTED_KEY_NAME]");
 }
 

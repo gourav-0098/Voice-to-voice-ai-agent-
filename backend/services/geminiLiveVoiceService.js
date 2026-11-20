@@ -41,6 +41,8 @@ export const SUPPORTED_GEMINI_LIVE_VOICES = [
 export const SUPPORTED_GEMINI_LIVE_MODELS = [
   "gemini-3.8-live",
   "gemini-3.8-live-extended-thinking",
+  "gemini-2.5-flash-native-audio-latest",
+  "gemini-3.1-flash-live-preview",
   "gemini-2.5-flash",
   "gemini-2.0-flash-exp",
 ];
