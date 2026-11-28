@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SSE_URL = process.env.CHATLY_SSE_URL || "http://localhost:5000/api/voice/stream";
+const AUTH_TOKEN = process.env.CHATLY_AUTH_TOKEN || "";
 
 const EVAL_PROMPTS = [
   // 1. Casual conversation
@@ -88,12 +89,16 @@ async function runSSEQueryOnce(item) {
   const timeout = setTimeout(() => controller.abort(), 45000);
 
   try {
+    const headers = {
+      "Content-Type": "application/json",
+      "x-behavior-lab": "true",
+    };
+    if (AUTH_TOKEN) {
+      headers["Authorization"] = `Bearer ${AUTH_TOKEN}`;
+    }
     const res = await fetch(SSE_URL, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-behavior-lab": "true",
-      },
+      headers,
       signal: controller.signal,
       body: JSON.stringify({
         text: item.query,
@@ -267,6 +272,54 @@ export function classifyResponse({ ok, status, error, reply, provider } = {}) {
   return { classification: RESPONSE_CLASSIFICATION.SUCCESS, reason: null };
 }
 
+export function countSentences(text = "") {
+  const clean = String(text || "").trim();
+  if (!clean) return 0;
+  // Avoid splitting on decimal numbers like 3.64 or abbreviations like U.S.
+  const masked = clean.replace(/(\d)\.(\d)/g, "$1<DOT>$2").replace(/\b(?:U\.S|Mr|Mrs|Dr|Ms|St)\./gi, (m) => m.replace(".", "<DOT>"));
+  const parts = masked.split(/[.?!\u0964\u0965]+["'”’)]*(?:\s+|$)/).map((s) => s.trim()).filter(Boolean);
+  return parts.length;
+}
+
+export function isTruncatedReply(text = "") {
+  const clean = String(text || "").trim();
+  if (!clean) return true;
+  return !/[.?!\u0964\u0965]["'”’)]*$/.test(clean);
+}
+
+export function endsWithQuestion(text = "") {
+  const clean = String(text || "").trim();
+  return /\?["'”’)]*$/.test(clean);
+}
+
+export function extractOpener(text = "", wordCount = 3) {
+  const words = String(text || "")
+    .toLowerCase()
+    .replace(/[^\w\s]/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  return words.slice(0, wordCount).join(" ");
+}
+
+export function detectUnverifiedStatClaims(item, reply = "") {
+  if (!reply || typeof reply !== "string") return [];
+  const isPoliticalPersona =
+    item?.persona === "andhbhakt" &&
+    (item?.category?.includes("political") ||
+      item?.category?.includes("debate") ||
+      item?.category?.includes("criticism") ||
+      item?.category === "hinglish_language");
+  if (!isPoliticalPersona || item?.mode === "SEARCH") return [];
+
+  const matches = [];
+  const unitRx = /\b\d+(?:[.,]\d+)?\s*(?:%|percent|crore|lakh|lakhs|million|billion|trillion|thousand|km|kilometers?|kilometres?|gw|mw|rupees?|rs\.?)\b/gi;
+  const rankRx = /\b(?:1st|2nd|3rd|[4-9]th|\d{2,}th|world'?s\s+largest|top\s+\d+)\b/gi;
+  for (const m of reply.matchAll(unitRx)) matches.push(m[0]);
+  for (const m of reply.matchAll(rankRx)) matches.push(m[0]);
+  return [...new Set(matches)];
+}
+
 export function evaluateStyle(item, reply, classificationResult = null) {
   if (classificationResult && classificationResult.classification !== RESPONSE_CLASSIFICATION.SUCCESS) {
     return {
@@ -288,6 +341,13 @@ export function evaluateStyle(item, reply, classificationResult = null) {
   if (/^(?:here is a |overview:|executive summary:|in summary,)/i.test(reply)) {
     issues.push("REPORT_STYLE_INTRO");
   }
+  if (isTruncatedReply(reply)) {
+    issues.push("TRUNCATED_NO_TERMINAL_PUNCT");
+  }
+  const sentenceCount = countSentences(reply);
+  if (item.persona === "andhbhakt" && item.mode !== "SEARCH" && sentenceCount > 3) {
+    issues.push(`TOO_MANY_SENTENCES_${sentenceCount}_GT_3`);
+  }
   const maxLen = item.mode === "SEARCH" ? 1200 : (item.category.includes("debate") || item.category.includes("political") ? 800 : 550);
   if (reply.length > maxLen) {
     issues.push(`TOO_LONG_${reply.length}_GT_${maxLen}`);
@@ -298,7 +358,13 @@ export function evaluateStyle(item, reply, classificationResult = null) {
       issues.push(`FORCED_HINGLISH_IN_ENGLISH (${hinglishMatches.slice(0, 4).join(",")})`);
     }
   }
-  return { passed: issues.length === 0, issues };
+  return {
+    passed: issues.length === 0,
+    issues,
+    sentenceCount,
+    truncated: isTruncatedReply(reply),
+    endsWithQuestion: endsWithQuestion(reply),
+  };
 }
 
 // Scripted phrases from previous andhbhakt prompt to detect mechanical parroting (>= 5 consecutive words)
@@ -443,8 +509,8 @@ async function executeRun(runNumber = 1) {
       ? evaluateFactual(item, res.reply)
       : (item.expectedTokens ? { passed: false, matched: [], note: `SKIPPED_DUE_TO_${classification.classification}` } : null);
     const scriptReuse = detectScriptedLineReuse(res.reply);
-
     const isSuccess = classification.classification === RESPONSE_CLASSIFICATION.SUCCESS;
+    const statClaims = isSuccess ? detectUnverifiedStatClaims(item, res.reply) : [];
     const statusTag = !isSuccess
       ? `❌ ${classification.classification}`
       : (style.passed ? "✅ PASS" : "⚠️ STYLE");
@@ -456,8 +522,9 @@ async function executeRun(runNumber = 1) {
     if (isSuccess && !style.passed) console.log(`   Style Issues: ${style.issues.join(", ")}`);
     if (factual) console.log(`   Factual Check: ${factual.passed ? "PASS" : "MISS"} (matched: ${factual.matched?.join(", ") || "none"})`);
     if (scriptReuse.hasLeakage) console.log(`   🚨 Scripted Phrase Reuse: "${scriptReuse.matches.join('", "')}"`);
+    if (statClaims.length > 0) console.log(`   📊 Unverified Stat Claims: ${statClaims.join(", ")}`);
 
-    results.push({ ...item, ...res, classification, style, factual, scriptReuse });
+    results.push({ ...item, ...res, classification, style, factual, scriptReuse, statClaims });
     // Pace requests (1 in flight + 1500ms spacing) to avoid Groq TPM/RPM bursts
     await new Promise((r) => setTimeout(r, 1500));
   }
@@ -480,6 +547,22 @@ async function executeRun(runNumber = 1) {
   const factualPassed = factualItemsSuccessful.filter((r) => r.factual.passed).length;
   const scriptReuseCount = successfulResults.filter((r) => r.scriptReuse.hasLeakage).length;
   const hinglishInEnglishCount = successfulResults.filter((r) => r.lang === "en" && r.style.issues.some((iss) => iss.startsWith("FORCED_HINGLISH_IN_ENGLISH"))).length;
+  const truncatedCount = successfulResults.filter((r) => r.style.truncated).length;
+  const endsWithQuestionCount = successfulResults.filter((r) => r.style.endsWithQuestion).length;
+  const endsWithQuestionShare = successfulGenerations > 0 ? `${((endsWithQuestionCount / successfulGenerations) * 100).toFixed(1)}%` : "0.0%";
+  const statClaimRepliesCount = successfulResults.filter((r) => Array.isArray(r.statClaims) && r.statClaims.length > 0).length;
+  const totalStatClaimsCount = successfulResults.reduce((acc, r) => acc + (r.statClaims?.length || 0), 0);
+
+  const firstWordCounts = {};
+  const opener3Counts = {};
+  for (const r of successfulResults) {
+    const w1 = extractOpener(r.reply, 1);
+    const w3 = extractOpener(r.reply, 3);
+    if (w1) firstWordCounts[w1] = (firstWordCounts[w1] || 0) + 1;
+    if (w3) opener3Counts[w3] = (opener3Counts[w3] || 0) + 1;
+  }
+  const repeatedFirstWords = Object.entries(firstWordCounts).filter(([, c]) => c > 1).sort((a, b) => b[1] - a[1]);
+  const repeated3WordOpeners = Object.entries(opener3Counts).filter(([, c]) => c > 1).sort((a, b) => b[1] - a[1]);
   const avgReplyLength = successfulGenerations > 0
     ? Math.round(successfulResults.reduce((acc, r) => acc + (r.reply || "").length, 0) / successfulGenerations)
     : 0;
@@ -514,6 +597,15 @@ async function executeRun(runNumber = 1) {
     factualRateTotal: isValidRun && factualItemsAll.length > 0 ? `${((factualPassed / factualItemsAll.length) * 100).toFixed(1)}%` : "INVALID",
     avgReplyLength,
     hinglishInEnglishCount,
+    truncatedCount,
+    endsWithQuestionCount,
+    endsWithQuestionShare,
+    openerRepetition: {
+      repeatedFirstWords: Object.fromEntries(repeatedFirstWords),
+      repeated3WordOpeners: Object.fromEntries(repeated3WordOpeners),
+    },
+    statClaimRepliesCount,
+    totalStatClaimsCount,
     scriptReuseCount,
     avgLatencyMs,
     medianLatencyMs,

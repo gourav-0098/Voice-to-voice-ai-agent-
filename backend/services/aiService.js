@@ -407,6 +407,27 @@ function getGeminiClient() {
 }
 
 /**
+ * Trim text to the last complete sentence boundary if a token cap cut it mid-phrase.
+ * If no sentence boundary exists or text already ends cleanly, returns trimmed text as-is.
+ */
+export function trimToLastCompleteSentence(text = "") {
+  const clean = String(text || "").trim();
+  if (!clean) return "";
+  if (/[.?!\u0964\u0965]["'”’)]*$/.test(clean)) return clean;
+
+  const boundaryRegex = /[.?!\u0964\u0965]["'”’)]*(?=\s|$)/g;
+  let lastEnd = -1;
+  let match;
+  while ((match = boundaryRegex.exec(clean)) !== null) {
+    lastEnd = match.index + match[0].length;
+  }
+  if (lastEnd > 0) {
+    return clean.slice(0, lastEnd).trim();
+  }
+  return clean;
+}
+
+/**
  * Clean text for output (removes raw internal tool code, reasoning leaks, and optionally formats for TTS audio)
  */
 function cleanForVoice(text, options = {}) {
@@ -469,15 +490,20 @@ async function callGemini({ prompt, history = [], systemInstruction, maxTokens =
         console.log(`🤖 [GEMINI PRIMARY] Trying model: ${model}...`);
         let toolUsed = null;
 
+        const geminiConfig = {
+          systemInstruction: systemInstruction || DEFAULT_SYSTEM_INSTRUCTION,
+          tools: [{ functionDeclarations: GEMINI_FUNCTION_DECLARATIONS }],
+          maxOutputTokens: maxTokens,
+          temperature,
+        };
+        if (maxTokens <= 500) {
+          geminiConfig.thinkingConfig = { thinkingBudget: 0 };
+        }
+
         const generatePromise = client.models.generateContent({
           model,
           contents,
-          config: {
-            systemInstruction: systemInstruction || DEFAULT_SYSTEM_INSTRUCTION,
-            tools: [{ functionDeclarations: GEMINI_FUNCTION_DECLARATIONS }],
-            maxOutputTokens: maxTokens,
-            temperature,
-          },
+          config: geminiConfig,
         });
 
         const geminiTimeoutMs = Math.max(12000, Math.min(60000, Math.ceil((maxTokens || 250) * 25)));
@@ -530,18 +556,26 @@ async function callGemini({ prompt, history = [], systemInstruction, maxTokens =
 
           contents.push({ role: "user", parts: toolParts });
 
+          const followUpConfig = {
+            systemInstruction: systemInstruction || DEFAULT_SYSTEM_INSTRUCTION,
+            maxOutputTokens: maxTokens,
+            temperature,
+          };
+          if (maxTokens <= 500) {
+            followUpConfig.thinkingConfig = { thinkingBudget: 0 };
+          }
+
           const followUp = await client.models.generateContent({
             model,
             contents,
-            config: {
-              systemInstruction: systemInstruction || DEFAULT_SYSTEM_INSTRUCTION,
-              maxOutputTokens: maxTokens,
-              temperature,
-            },
+            config: followUpConfig,
           });
 
           let reply = followUp.text || followUp.candidates?.[0]?.content?.parts?.[0]?.text || "";
           reply = cleanForVoice(reply, { forVoiceAudio: false });
+          if (followUp.candidates?.[0]?.finishReason === "MAX_TOKENS") {
+            reply = trimToLastCompleteSentence(reply);
+          }
           if (!reply) {
             throw new Error("Empty response returned from Gemini follow-up.");
           }
@@ -550,6 +584,9 @@ async function callGemini({ prompt, history = [], systemInstruction, maxTokens =
 
         let reply = response.text || candidate?.content?.parts?.[0]?.text || "";
         reply = cleanForVoice(reply, { forVoiceAudio: false });
+        if (candidate?.finishReason === "MAX_TOKENS") {
+          reply = trimToLastCompleteSentence(reply);
+        }
         if (!reply) {
           throw new Error("Empty response returned from Gemini.");
         }
@@ -737,6 +774,9 @@ async function callGroq({ prompt, history = [], systemInstruction, model = "qwen
       // Final conversational answer
       let reply = (message?.content || message?.reasoning || "").trim();
       reply = cleanForVoice(reply, { forVoiceAudio: false });
+      if (data.choices?.[0]?.finish_reason === "length") {
+        reply = trimToLastCompleteSentence(reply);
+      }
       clearTimeout(timeoutId);
 
       if (!reply) {

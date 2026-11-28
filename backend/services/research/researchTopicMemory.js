@@ -55,13 +55,19 @@ export function isFollowUpQuery(query = "") {
   }
 
   // Pronoun / Anaphoric reference follow-ups: e.g. "who is his wife?", "when did he assume office?", "uske baare mein batao"
+  // Exclude self-contained multi-clause questions where the pronoun refers to a definite subject introduced in the same sentence
+  // (e.g. "Who is poised to become the first Black speaker of the House, and on what date would he be sworn in?").
+  const hasSelfContainedSubject =
+    /\b(?:who|what|which)\s+(?:is|was|are|were|will|would)\s+(?:poised to|set to|slated to|expected to|the\s+(?:first|current|new|only|former|[a-z]+)\s+[a-z]+(?:\s+of\s+(?:the\s+)?[a-z]+)?)/i.test(q) &&
+    q.split(/\s+/).length >= 9;
+
   const hasPronounReference =
     /\b(he|she|him|her|his|they|them|their|it|its|unka|unki|unke|unhone|uske|uski|uska|unhe|use|ispe|uspe|is baare mein|unke baare mein)\b/i.test(q);
 
   const hasFollowUpAspect =
     /\b(who|when|where|what|why|how|which|whose|kaun|kab|kahan|kyun|kaisa|kaise|wife|husband|age|born|died|party|office|qualification|degree|education|assume|resign|election|family|net worth|career|story|details|baare mein|kya hua)\b/i.test(q);
 
-  if (hasPronounReference && hasFollowUpAspect) {
+  if (hasPronounReference && hasFollowUpAspect && !hasSelfContainedSubject) {
     return true;
   }
 

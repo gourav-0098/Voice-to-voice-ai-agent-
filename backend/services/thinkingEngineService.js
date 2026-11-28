@@ -305,15 +305,20 @@ export async function callCognitiveModel({
 
           const geminiTimeoutMs = Math.max(12000, Math.min(60000, Math.ceil((maxTokens || 1200) * 20)));
 
+          const geminiConfig = {
+            systemInstruction: systemPrompt,
+            temperature,
+            maxOutputTokens: maxTokens,
+            abortSignal: signal || undefined,
+          };
+          if (tier === "FAST" && maxTokens <= 400) {
+            geminiConfig.thinkingConfig = { thinkingBudget: 0 };
+          }
+
           const generatePromise = client.models.generateContent({
             model,
             contents,
-            config: {
-              systemInstruction: systemPrompt,
-              temperature,
-              maxOutputTokens: maxTokens,
-              abortSignal: signal || undefined,
-            },
+            config: geminiConfig,
           });
 
           const timeoutPromise = new Promise((_, reject) => {

@@ -97,6 +97,25 @@ function resolveRequestCanonicalMode(body = {}, topicState = null, history = [])
   return CANONICAL_MODES.PERSONA;
 }
 
+// Helper to determine whether semanticCache should be read or written for a voice request
+export function shouldBypassVoiceCache({ isLab = false, skipCache = false, canonicalMode = null } = {}) {
+  if (isLab || skipCache) return true;
+  if (canonicalMode && isPersonaMode(canonicalMode)) return true;
+  return false;
+}
+
+export function isCacheableVoiceReply({ reply = "", provider = "", canonicalMode = null, isLab = false, skipCache = false } = {}) {
+  if (shouldBypassVoiceCache({ isLab, skipCache, canonicalMode })) return false;
+  const clean = String(reply || "").trim();
+  if (!clean) return false;
+  const pLower = String(provider || "").toLowerCase();
+  if (pLower === "fallback" || pLower === "groq-fallback" || pLower === "error") return false;
+  if (/(?:connection momentarily blinked|network connection momentarily blinked|my connection momentarily blinked|trouble generating a response)/i.test(clean)) {
+    return false;
+  }
+  return true;
+}
+
 // Helper to compute stable guest identifier from request
 function getGuestIdentifier(req) {
   const clientIp = req.ip || req.socket?.remoteAddress || "client_ip";
@@ -319,7 +338,14 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
     sendEvent("mode", { mode: canonicalMode });
 
     // 0. Fast Semantic Query Cache Check (< 3ms response, zero LLM cost) - Scoped to User
-    const cachedHit = semanticCache.get(userText, null, selectedPersona, selectedVoiceModel, userScopedId);
+    const bypassCache = shouldBypassVoiceCache({
+      isLab,
+      skipCache: Boolean(req.body?.skipCache),
+      canonicalMode,
+    });
+    const cachedHit = bypassCache
+      ? null
+      : semanticCache.get(userText, null, selectedPersona, selectedVoiceModel, userScopedId);
     if (cachedHit) {
       console.log(`⚡ [SEMANTIC CACHE] Serving cached response for "${userText.slice(0, 40)}" in ${Date.now() - startTotal}ms`);
       sendEvent("rag", {
@@ -672,7 +698,7 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
       sentenceCount: result.sentenceCount,
       quota,
       isGuest,
-      provider: isGuest ? "groq" : undefined,
+      provider: result.provider || (isGuest ? "groq" : undefined),
       factCheck,
       ragSource: adaptiveRag.ragSource || (route.needsLiveSearch ? "live_search" : "chit_chat_direct"),
       groundingDetails: adaptiveRag.groundingDetails,
@@ -688,15 +714,23 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
       },
     });
 
-    // Save to Semantic Cache for instant reuse (strictly partitioned by user)
+    // Save to Semantic Cache for instant reuse (strictly partitioned by user; never cache PERSONA, lab, or fallback replies)
     const isPersonalized = Boolean((qdrantMemories && qdrantMemories.length > 0) || (recentHistory && recentHistory.length > 0));
-    semanticCache.set(userText, adaptiveRag.queryVector, selectedPersona, selectedVoiceModel, {
+    if (isCacheableVoiceReply({
       reply: result.fullText,
-      audio: firstAudioPayload?.audio || null,
-      audioFormat: firstAudioPayload?.format || "audio/wav",
-      ragSource: adaptiveRag.ragSource,
-      groundingDetails: adaptiveRag.groundingDetails,
-    }, user?._id ? String(user._id) : null, isPersonalized);
+      provider: result.provider || (isGuest ? "groq" : "gemini"),
+      canonicalMode,
+      isLab,
+      skipCache: Boolean(req.body?.skipCache),
+    })) {
+      semanticCache.set(userText, adaptiveRag.queryVector, selectedPersona, selectedVoiceModel, {
+        reply: result.fullText,
+        audio: firstAudioPayload?.audio || null,
+        audioFormat: firstAudioPayload?.format || "audio/wav",
+        ragSource: adaptiveRag.ragSource,
+        groundingDetails: adaptiveRag.groundingDetails,
+      }, user?._id ? String(user._id) : null, isPersonalized);
+    }
 
     // Save full verbatim turn to MongoDB conversation history for authenticated users
     if (user?._id) {
@@ -806,7 +840,14 @@ router.post("/", voiceLimiter, optionalVerifyToken, async (req, res) => {
     const canonicalMode = resolveRequestCanonicalMode(req.body, req.body.topicState || topicResolution.topicState, recentHistory);
 
     // 1.5. Fast Semantic Query Cache Check (< 3ms response, zero LLM cost) - User Scoped
-    const cachedHit = semanticCache.get(prompt, null, selectedPersona, selectedVoice, userScopedId);
+    const bypassCache = shouldBypassVoiceCache({
+      isLab,
+      skipCache: Boolean(req.body?.skipCache),
+      canonicalMode,
+    });
+    const cachedHit = bypassCache
+      ? null
+      : semanticCache.get(prompt, null, selectedPersona, selectedVoice, userScopedId);
     if (cachedHit) {
       console.log(`⚡ [SEMANTIC CACHE] Exact match hit in ${Date.now() - startTotal}ms for "${prompt.slice(0, 40)}"`);
       return res.json({
@@ -957,15 +998,23 @@ router.post("/", voiceLimiter, optionalVerifyToken, async (req, res) => {
       console.warn("⚠️ [VOICE CHECKPOINT 9] Deepgram TTS failed, falling back to browser speech synthesis:", ttsErr.message);
     }
 
-    // 8. Store in Semantic Cache with strict user scoping
+    // 8. Store in Semantic Cache with strict user scoping (never cache PERSONA, lab, or fallback replies)
     const isPersonalized = Boolean(qdrantMemories.length > 0 || recentHistory.length > 0);
-    semanticCache.set(prompt, adaptiveRag.queryVector, selectedPersona, selectedVoiceModel, {
+    if (isCacheableVoiceReply({
       reply: aiReply,
-      audio: audioPayload?.audioBase64 || null,
-      audioFormat: audioPayload?.format || "audio/wav",
-      ragSource: adaptiveRag.ragSource,
-      groundingDetails: adaptiveRag.groundingDetails,
-    }, userScopedId, isPersonalized);
+      provider: aiResult.provider,
+      canonicalMode,
+      isLab,
+      skipCache: Boolean(req.body?.skipCache),
+    })) {
+      semanticCache.set(prompt, adaptiveRag.queryVector, selectedPersona, selectedVoiceModel, {
+        reply: aiReply,
+        audio: audioPayload?.audioBase64 || null,
+        audioFormat: audioPayload?.format || "audio/wav",
+        ragSource: adaptiveRag.ragSource,
+        groundingDetails: adaptiveRag.groundingDetails,
+      }, userScopedId, isPersonalized);
+    }
 
     const totalDuration = Date.now() - startTotal;
     console.log(`🏁 [VOICE CHECKPOINT 10] Complete pipeline finished in ${totalDuration}ms. Sending 200 OK.`);

@@ -3,7 +3,7 @@ import dotenv from "dotenv";
 import path from "path";
 import { fileURLToPath } from "url";
 import { GoogleGenAI } from "@google/genai";
-import aiService, { DEFAULT_SYSTEM_INSTRUCTION } from "./aiService.js";
+import aiService, { DEFAULT_SYSTEM_INSTRUCTION, trimToLastCompleteSentence } from "./aiService.js";
 import { geminiKeyManager } from "./geminiKeyManager.js";
 import { systemSettingsService } from "./systemSettingsService.js";
 
@@ -196,6 +196,8 @@ export async function streamVoiceResponse({
   let fullGeneratedText = "";
   let currentSentenceBuffer = "";
   let sentenceIndex = 0;
+  let hitTokenCap = false;
+  let activeProvider = forceGroq ? "groq" : "gemini";
 
   // In-order audio delivery sequencer
   const completedChunks = new Map();
@@ -308,6 +310,9 @@ export async function streamVoiceResponse({
 
           try {
             const json = JSON.parse(trimmed.slice(5).trim());
+            if (json.choices?.[0]?.finish_reason === "length") {
+              hitTokenCap = true;
+            }
             const token = json.choices?.[0]?.delta?.content || "";
             if (token) {
               if (!firstTokenTime) {
@@ -355,6 +360,7 @@ export async function streamVoiceResponse({
       });
 
       if (aiRes && aiRes.reply) {
+        activeProvider = aiRes.provider || "gemini";
         fullGeneratedText = aiRes.reply;
         if (onTokenDelta) onTokenDelta(aiRes.reply);
         const sentences = aiRes.reply.match(/[^.!?]+[.!?]+|\s*[^.!?]+$/g) || [aiRes.reply];
@@ -407,9 +413,12 @@ export async function streamVoiceResponse({
     }
   }
 
-  // Flush remaining buffer
+  // Flush remaining buffer (skip incomplete trailing fragment if token cap was hit)
   if (currentSentenceBuffer.trim()) {
-    dispatchSentenceSynthesis(currentSentenceBuffer.trim());
+    const trimmedTail = hitTokenCap ? trimToLastCompleteSentence(currentSentenceBuffer) : currentSentenceBuffer.trim();
+    if (trimmedTail && (!hitTokenCap || /[.?!\u0964\u0965]["'”’)]*$/.test(trimmedTail))) {
+      dispatchSentenceSynthesis(trimmedTail);
+    }
     currentSentenceBuffer = "";
   }
 
@@ -422,9 +431,14 @@ export async function streamVoiceResponse({
     flushOrderedChunks();
   }
 
-  const cleanFullText = cleanForVoice(fullGeneratedText);
+  let cleanFullText = cleanForVoice(fullGeneratedText);
+  if (hitTokenCap) {
+    cleanFullText = trimToLastCompleteSentence(cleanFullText);
+  }
   return {
     fullText: cleanFullText,
+    provider: activeProvider,
+    hitTokenCap,
     firstTokenTimeMs: firstTokenTime || Date.now() - t0,
     firstAudioTimeMs: firstAudioTime || Date.now() - t0,
     totalLatencyMs: Date.now() - t0,
