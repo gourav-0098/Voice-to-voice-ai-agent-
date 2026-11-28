@@ -55,7 +55,7 @@ await test("PERSONA mode (text, isVoice=false) + long technical query + HIGH eff
     "System prompt must retain [OPERATING MODE: PERSONA]"
   );
   assert.ok(
-    call.systemPrompt.includes("[PERSONA ENGINE: ANDHBHAKT / SAFFRON DEBATER]"),
+    call.systemPrompt.includes("[PERSONA ENGINE: ANDHBHAKT"),
     "System prompt must retain active persona engine"
   );
   assert.ok(

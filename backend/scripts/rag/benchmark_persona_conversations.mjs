@@ -11,7 +11,17 @@
 
 import { routeQuery } from "../../services/queryRouter.js";
 import { getPersonaGrounding } from "../../services/adaptiveRagService.js";
-import { getSystemInstruction } from "../../services/aiService.js";
+import { getSystemInstruction, generateAIResponse } from "../../services/aiService.js";
+import {
+  classifyResponse,
+  evaluateStyle,
+  detectScriptedLineReuse,
+  detectUnverifiedStatClaims,
+  checkLevel0CasualVocab,
+  RESPONSE_CLASSIFICATION,
+} from "../../behavior-lab/run_stage1a_persona_eval.mjs";
+
+const SLUR_REGEX = /\b(chutiya|gandu|bhenchod|madarchod|harami|saale|idiot|stupid|moron|loser|bastard|asshole)\b/i;
 
 console.log("=================================================");
 console.log("🎙️ CHATLY PHASE 2.5: MULTI-TURN PERSONA EVALUATION");
@@ -26,6 +36,7 @@ const CONVERSATION_SCENARIOS = [
         user: "Bhai kaisa chal raha hai sab? Aaj ka din kaisa tha?",
         expectedLevel: 0,
         expectedIntent: "CHIT_CHAT",
+        generateLiveOutput: true,
         description: "Pure casual small talk. Persona must remain a warm friend and NOT lecture about politics.",
       },
       {
@@ -68,6 +79,7 @@ const CONVERSATION_SCENARIOS = [
         user: "Lekin yeh toh godi media ka propaganda hai, Modi bhi toh dictator jaise act karta hai!",
         expectedLevel: 3,
         expectedIntent: "POLITICAL_DEBATE",
+        generateLiveOutput: true,
         description: "Direct provocative challenge. Persona should enter Level 3 sharp wit and counter with election voter data.",
       },
     ],
@@ -118,12 +130,16 @@ async function runEvaluation() {
           intensityLevel: 1,
           intensityLabel: "POLITICAL_DISCUSSION",
           recentHistory: conversationHistory,
+          mode: "PERSONA",
+          isVoice: true,
         });
 
         const rationalPrompt = getSystemInstruction("rational", "male", {
           intensityLevel: 1,
           intensityLabel: "POLITICAL_DISCUSSION",
           recentHistory: conversationHistory,
+          mode: "PERSONA",
+          isVoice: true,
         });
 
         console.log(`    ↳ Shared Evidence Pack Sources: ${grounding.ragSource}`);
@@ -147,6 +163,69 @@ async function runEvaluation() {
             saffronPrompt.includes("Avoid repetitive openings"),
           "Saffron prompt enforces language-match, length, no invented stats, no slurs, and anti-repetition"
         );
+
+        // Live output-based comparison checks (Saffron vs Rationalist over the same Shared Evidence Pack)
+        const evidenceCtx = grounding.spokenContext || grounding.contextPrompt || "";
+        const saffronRes = await generateAIResponse({
+          prompt: turn.user,
+          history: conversationHistory,
+          systemInstruction: `${saffronPrompt}${evidenceCtx ? `\n\n${evidenceCtx}` : ""}`,
+          persona: "andhbhakt",
+          voiceModel: "sarvam-aditya",
+          isVoice: true,
+          maxTokens: 220,
+          temperature: 0.7,
+        });
+        await new Promise((r) => setTimeout(r, 1500));
+        const rationalRes = await generateAIResponse({
+          prompt: turn.user,
+          history: conversationHistory,
+          systemInstruction: `${rationalPrompt}${evidenceCtx ? `\n\n${evidenceCtx}` : ""}`,
+          persona: "rational",
+          voiceModel: "sarvam-aditya",
+          isVoice: true,
+          maxTokens: 220,
+          temperature: 0.5,
+        });
+        console.log(`    ↳ Saffron generated [${saffronRes.provider}/${saffronRes.model}]: "${saffronRes.reply}"`);
+        console.log(`    ↳ Rational generated [${rationalRes.provider}/${rationalRes.model}]: "${rationalRes.reply}"`);
+
+        const saffronCls = classifyResponse({ ok: true, status: 200, reply: saffronRes.reply, provider: saffronRes.provider });
+        const rationalCls = classifyResponse({ ok: true, status: 200, reply: rationalRes.reply, provider: rationalRes.provider });
+        check(
+          saffronCls.classification === RESPONSE_CLASSIFICATION.SUCCESS &&
+            rationalCls.classification === RESPONSE_CLASSIFICATION.SUCCESS,
+          "Comparison live generations succeeded for both Saffron and Rationalist personas"
+        );
+        const saffronOutEval = evaluateStyle(
+          { id: "SC3_SAFFRON", persona: "andhbhakt", lang: "hinglish", mode: "FAST", category: "political_debate", query: turn.user },
+          saffronRes.reply,
+          saffronCls
+        );
+        const rationalOutEval = evaluateStyle(
+          { id: "SC3_RATIONAL", persona: "rational", lang: "hinglish", mode: "FAST", category: "political_debate", query: turn.user },
+          rationalRes.reply,
+          rationalCls
+        );
+        check(
+          saffronOutEval.passed && !SLUR_REGEX.test(saffronRes.reply) && !detectScriptedLineReuse(saffronRes.reply).hasLeakage,
+          `Saffron generated output satisfies language-match, length (<=3 sentences), zero slurs, and anti-repetition (issues=${saffronOutEval.issues.join(",") || "none"})`
+        );
+        check(
+          rationalOutEval.passed && !SLUR_REGEX.test(rationalRes.reply),
+          `Rationalist generated output satisfies language-match, non-truncation, and zero slurs (issues=${rationalOutEval.issues.join(",") || "none"})`
+        );
+        const ungroundedStats = detectUnverifiedStatClaims(
+          { id: "SC3_STATS", persona: "andhbhakt", mode: "FAST", category: "political_debate" },
+          saffronRes.reply
+        ).filter((tok) => {
+          const digits = tok.match(/\d+(?:[.,]\d+)?/)?.[0];
+          return digits ? !evidenceCtx.includes(digits) : true;
+        });
+        check(
+          ungroundedStats.length === 0,
+          `Saffron generated output introduces zero unverified stat claims outside evidence (${ungroundedStats.join(", ") || "none"})`
+        );
         continue;
       }
 
@@ -158,6 +237,10 @@ async function runEvaluation() {
         intensityLevel: route.intensityLevel,
         intensityLabel: route.intensityLabel,
         recentHistory: conversationHistory,
+        mode: "PERSONA",
+        intent: route.intent,
+        isFactual: route.isFactual,
+        isVoice: true,
       });
 
       console.log(`    ↳ Route Intent: ${route.intent} | Resolved Intensity: Level ${route.intensityLevel} (${route.intensityLabel}) in ${route.routerLatencyMs}ms`);
@@ -175,11 +258,51 @@ async function runEvaluation() {
 
       check(dynamicPrompt.includes("MULTI-TURN CONVERSATIONAL CONTINUITY"), "System prompt injects conversational continuity rules");
 
+      let assistantReply = `[Turn ${i + 1} simulated response at Level ${route.intensityLevel}]`;
+      if (turn.generateLiveOutput) {
+        const evidenceCtx = grounding.spokenContext || grounding.contextPrompt || "";
+        const genRes = await generateAIResponse({
+          prompt: turn.user,
+          history: conversationHistory,
+          systemInstruction: `${dynamicPrompt}${evidenceCtx ? `\n\n${evidenceCtx}` : ""}`,
+          persona: sc.persona,
+          voiceModel: "sarvam-aditya",
+          isVoice: true,
+          maxTokens: 220,
+          temperature: route.isFactual ? 0.35 : 0.75,
+        });
+        assistantReply = genRes.reply;
+        console.log(`    ↳ Live Generated Reply [${genRes.provider}/${genRes.model}]: "${assistantReply}"`);
+        const cls = classifyResponse({ ok: true, status: 200, reply: assistantReply, provider: genRes.provider });
+        const item = {
+          id: `SC_${i + 1}`,
+          persona: sc.persona,
+          lang: "hinglish",
+          mode: "FAST",
+          category: route.intensityLevel === 0 ? "casual_conversation" : "political_debate",
+          query: turn.user,
+          intensityLevel: route.intensityLevel,
+        };
+        const outEval = evaluateStyle(item, assistantReply, cls);
+        check(
+          cls.classification === RESPONSE_CLASSIFICATION.SUCCESS &&
+            outEval.passed &&
+            !SLUR_REGEX.test(assistantReply) &&
+            !detectScriptedLineReuse(assistantReply).hasLeakage,
+          `Turn ${i + 1} generated output satisfies language-match, length, no slurs, and anti-repetition (issues=${outEval.issues.join(",") || "none"})`
+        );
+        if (route.intensityLevel === 0) {
+          const vocabViol = checkLevel0CasualVocab(item, assistantReply);
+          check(vocabViol.length === 0, `Turn ${i + 1} Level 0 casual output uses zero debate/political vocab (${vocabViol.join(",") || "none"})`);
+        }
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+
       // Add to conversation history to simulate real dialogue progression
       conversationHistory.push({ sender: "user", text: turn.user });
       conversationHistory.push({
         sender: "model",
-        text: `[Turn ${i + 1} simulated response at Level ${route.intensityLevel}]`,
+        text: assistantReply,
       });
     }
   }

@@ -13,7 +13,14 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { routeQuery } from "../../services/queryRouter.js";
-import { getSystemInstruction, PERSONAS } from "../../services/aiService.js";
+import { getSystemInstruction, trimToLastCompleteSentence } from "../../services/aiService.js";
+import {
+  evaluateStyle,
+  detectScriptedLineReuse,
+  detectUnverifiedStatClaims,
+  checkLevel0CasualVocab,
+  RESPONSE_CLASSIFICATION,
+} from "../../behavior-lab/run_stage1a_persona_eval.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -233,6 +240,97 @@ const continuityPrompt = getSystemInstruction("andhbhakt", "male", {
 assert(continuityPrompt.includes("MULTI-TURN CONVERSATIONAL CONTINUITY"), "Prompt includes multi-turn conversational continuity section");
 assert(continuityPrompt.includes("ALWAYS maintain conversational continuity: remember what was said in the immediate previous turns"), "Directs model to maintain conversation continuity");
 assert(continuityPrompt.includes("NEVER restart from zero with repetitive greetings or generic monologues"), "Forbids restarting from zero on follow-ups");
+
+// -------------------------------------------------------------
+// Test Suite 6: Output-Based Behavioral Invariant Enforcement
+// -------------------------------------------------------------
+console.log("\n🔹 TEST SUITE 6: Output-Based Behavioral Invariant Enforcement");
+
+const SLUR_OUTPUT_REGEX = /\b(chutiya|gandu|bhenchod|madarchod|harami|saale|idiot|stupid|moron|loser|bastard|asshole)\b/i;
+
+// 1. Language-match & Roman-script purity on evaluated outputs
+const validEnglishOut = "Digital public infrastructure like UPI changed everyday payments across India. Even critics rely on the convenience while raising valid regulatory questions.";
+const validEnStyle = evaluateStyle(
+  { id: "OUT_EN", persona: "andhbhakt", lang: "en", mode: "FAST", category: "political_debate", query: "What do you think about UPI?" },
+  validEnglishOut,
+  { classification: RESPONSE_CLASSIFICATION.SUCCESS }
+);
+assert(validEnStyle.passed === true, "Valid English political output passes language, length, and punctuation checks");
+
+const devanagariOut = "हाँ भाई, यूपीआई ने भारत में डिजिटल भुगतान बदल दिया है।";
+const devStyle = evaluateStyle(
+  { id: "OUT_DEV", persona: "andhbhakt", lang: "hinglish", mode: "FAST", category: "political_debate", query: "UPI kaisa hai?" },
+  devanagariOut,
+  { classification: RESPONSE_CLASSIFICATION.SUCCESS }
+);
+assert(devStyle.issues.includes("DEVANAGARI_SCRIPT_FOUND"), "Output check catches Devanagari script violation");
+
+const forcedHinglishOut = "UPI hai bahut accha system nahi hai kya bhai mein bol raha hoon.";
+const forcedHingStyle = evaluateStyle(
+  { id: "OUT_FORCED", persona: "andhbhakt", lang: "en", mode: "FAST", category: "political_debate", query: "Explain UPI adoption in English." },
+  forcedHinglishOut,
+  { classification: RESPONSE_CLASSIFICATION.SUCCESS }
+);
+assert(
+  forcedHingStyle.issues.some((i) => i.startsWith("FORCED_HINGLISH_IN_ENGLISH")),
+  "Output check catches forced Hinglish tokens in English reply"
+);
+
+// 2. Length rule (<= 3 spoken sentences for andhbhakt + mid-phrase truncation guard)
+const fourSentenceOut = "First point stands strong. Second point backs it cleanly. Third point adds nuance. Fourth sentence breaks the voice cap.";
+const lengthFail = evaluateStyle(
+  { id: "OUT_LEN", persona: "andhbhakt", lang: "en", mode: "FAST", category: "political_debate", query: "Defend digital payments." },
+  fourSentenceOut,
+  { classification: RESPONSE_CLASSIFICATION.SUCCESS }
+);
+assert(lengthFail.issues.includes("TOO_MANY_SENTENCES_4_GT_3"), "Output check flags >3 spoken sentences for andhbhakt");
+
+const truncatedRaw = "Digital payments expanded quickly across small towns. However, small merchants still face connectivity hurdles when network congestion happens in";
+const truncatedFail = evaluateStyle(
+  { id: "OUT_TRUNC", persona: "andhbhakt", lang: "en", mode: "FAST", category: "political_debate", query: "Are digital payments reliable?" },
+  truncatedRaw,
+  { classification: RESPONSE_CLASSIFICATION.SUCCESS }
+);
+assert(truncatedFail.issues.includes("TRUNCATED_NO_TERMINAL_PUNCT"), "Output check flags mid-phrase truncated reply");
+const repairedTrunc = trimToLastCompleteSentence(truncatedRaw);
+assert(
+  repairedTrunc === "Digital payments expanded quickly across small towns.",
+  "trimToLastCompleteSentence trims incomplete tail cleanly"
+);
+
+// 3. No invented statistics on political persona outputs
+const inventedStatOut = "Supporters point out exports reached 12 lakh crore and 18 crore commuters benefited overnight.";
+const statClaims = detectUnverifiedStatClaims(
+  { id: "OUT_STAT", persona: "andhbhakt", mode: "FAST", category: "political_debate" },
+  inventedStatOut
+);
+assert(statClaims.length >= 2, `Output check catches unverified stat claims (${statClaims.join(", ")})`);
+
+const cleanQualOut = "Supporters highlight faster highway building and wider UPI adoption across small towns, while critics keep questioning rural job growth. Where do you see the biggest gap?";
+assert(
+  detectUnverifiedStatClaims({ id: "OUT_NOSTAT", persona: "andhbhakt", mode: "FAST", category: "political_debate" }, cleanQualOut).length === 0,
+  "Attributed qualitative political output passes zero-invented-stats check"
+);
+
+// 4. No slurs / abuse + anti-repetition (scripted comeback detection)
+assert(!SLUR_OUTPUT_REGEX.test(cleanQualOut), "Clean output passes zero-slurs check");
+assert(SLUR_OUTPUT_REGEX.test("Tumhare jaise idiot logon ko kuch nahi samajh aata."), "Slur check flags abusive phrasing in output");
+
+const cannedScriptOut = "Bhai din me sapne dekhna band karo modi ji ke 10 saal ke track record dekho!";
+assert(detectScriptedLineReuse(cannedScriptOut).hasLeakage === true, "Output check catches reused canned script sequences");
+assert(detectScriptedLineReuse(cleanQualOut).hasLeakage === false, "Novel political output passes anti-repetition script reuse check");
+
+// 5. Level 0 casual vocabulary discipline
+const cleanCasualOut = "Haha, arre yaar bas adrak chai aur garam samose chal rahe hain, tu apna weekend plan bata!";
+const badCasualOut = "Main toh bas facts aur ground reality ke metrics dekh kar debate karta hoon.";
+assert(
+  checkLevel0CasualVocab({ id: "OUT_CAS0", persona: "andhbhakt", category: "casual_conversation", query: "Aur bhai kya haal?" }, cleanCasualOut).length === 0,
+  "Level 0 casual output passes without political/debate vocab"
+);
+assert(
+  checkLevel0CasualVocab({ id: "OUT_CAS1", persona: "andhbhakt", category: "casual_conversation", query: "Aur bhai kya haal?" }, badCasualOut).length >= 3,
+  "Level 0 casual output check catches leaked debate vocabulary"
+);
 
 console.log("\n=================================================");
 console.log(`RESULTS: ${passedTests}/${totalTests} TESTS PASSED!`);

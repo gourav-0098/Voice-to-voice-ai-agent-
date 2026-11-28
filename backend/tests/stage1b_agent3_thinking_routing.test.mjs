@@ -90,13 +90,23 @@ await test("Deep verification query returns canonicalMode: RESEARCH and mode: DE
 console.log("\n🔹 3. aiService.getSystemInstruction Mode Acceptance");
 
 await test("getSystemInstruction accepts mode: PERSONA and injects PERSONA directive", () => {
-  const prompt = getSystemInstruction("andhbhakt", "sarvam-aditya", {
+  const casualPrompt = getSystemInstruction("andhbhakt", "sarvam-aditya", {
     mode: "PERSONA",
+    intensityLevel: 0,
     isVoice: true,
   });
-  assert.ok(prompt.includes("[OPERATING MODE: PERSONA]"));
-  assert.ok(prompt.includes("[PERSONA ENGINE: ANDHBHAKT / SAFFRON DEBATER]"));
-  assert.ok(prompt.includes("[STRICT VOICE CONVERSATION RULES]"));
+  assert.ok(casualPrompt.includes("[OPERATING MODE: PERSONA]"));
+  assert.ok(casualPrompt.includes("[PERSONA ENGINE: ANDHBHAKT — CASUAL FRIEND MODE]"));
+  assert.ok(casualPrompt.includes("[STRICT VOICE CONVERSATION RULES]"));
+
+  const debatePrompt = getSystemInstruction("andhbhakt", "sarvam-aditya", {
+    mode: "PERSONA",
+    intensityLevel: 1,
+    isVoice: true,
+  });
+  assert.ok(debatePrompt.includes("[OPERATING MODE: PERSONA]"));
+  assert.ok(debatePrompt.includes("[PERSONA ENGINE: ANDHBHAKT / SAFFRON DEBATER]"));
+  assert.ok(debatePrompt.includes("[STRICT VOICE CONVERSATION RULES]"));
 });
 
 await test("getSystemInstruction accepts mode: RESEARCH and injects RESEARCH directive", () => {
