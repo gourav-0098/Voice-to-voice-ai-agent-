@@ -131,12 +131,21 @@ async function runEvaluation() {
         console.log(`    ↳ Rationalist Engine: Empirical verdict & economic trade-off focus`);
 
         check(grounding.evidence.length > 0 || grounding.discourse.length > 0, "Shared grounding retrieved successfully for both personas");
+        // TODO(Phase P): rewrite persona-text assertion when "always defend" persona prompt lands
         check(
           saffronPrompt.toLowerCase().includes("indian nationalist debater") &&
             saffronPrompt.toLowerCase().includes("defend governance") &&
             rationalPrompt.toLowerCase().includes("rationalist analyst") &&
             rationalPrompt.toLowerCase().includes("without taking partisan sides"),
           "Both personas maintain distinct intellectual framing over same data"
+        );
+        check(
+          saffronPrompt.includes("Match the user's language strictly") &&
+            saffronPrompt.includes("2-3 spoken sentences") &&
+            (saffronPrompt.includes("Never invent statistics") || saffronPrompt.includes("Do NOT invent statistics")) &&
+            saffronPrompt.includes("Do not use slurs, threats, or personal abuse") &&
+            saffronPrompt.includes("Avoid repetitive openings"),
+          "Saffron prompt enforces language-match, length, no invented stats, no slurs, and anti-repetition"
         );
         continue;
       }
@@ -157,6 +166,7 @@ async function runEvaluation() {
       // Verifications
       check(route.intensityLevel === turn.expectedLevel, `Intensity Level resolved to ${turn.expectedLevel} (${turn.expectedIntent || ""})`);
       
+      // TODO(Phase P): rewrite persona-text assertion when "always defend" persona prompt lands
       if (route.intensityLevel === 0) {
         check(dynamicPrompt.includes("Do not bring up politics or party leaders unprompted"), "Casual turn suppresses political bias");
       } else if (route.intensityLevel === 3) {

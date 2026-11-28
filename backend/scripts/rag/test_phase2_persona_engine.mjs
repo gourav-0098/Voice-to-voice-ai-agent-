@@ -135,6 +135,7 @@ const saffronLevel0 = getSystemInstruction("andhbhakt", "male", {
   intensityLevel: 0,
   intensityLabel: "CASUAL_FRIEND",
 });
+// TODO(Phase P): rewrite persona-text assertion when "always defend" persona prompt lands
 assert(saffronLevel0.includes("LEVEL 0 (CASUAL FRIEND)"), "Level 0 prompt includes casual friend mode");
 assert(saffronLevel0.includes("Do not bring up politics or party leaders unprompted"), "Level 0 strictly avoids unprompted political lecturing");
 
@@ -143,6 +144,7 @@ const saffronLevel3 = getSystemInstruction("andhbhakt", "male", {
   intensityLevel: 3,
   intensityLabel: "HEATED_CHALLENGE",
 });
+// TODO(Phase P): rewrite persona-text assertion when "always defend" persona prompt lands
 assert(saffronLevel3.includes("LEVEL 3 (HEATED CHALLENGE / SHARP WIT)"), "Level 3 prompt includes sharp wit mode");
 assert(
   saffronLevel3.includes("Avoid repetitive openings") &&
@@ -154,6 +156,36 @@ assert(
   saffronLevel3.includes("Do not use the same catchphrase repeatedly") &&
     saffronLevel3.includes("Do not repeat the same comeback across conversations"),
   "Explicitly forbids repetitive slogan looping"
+);
+
+// Replacement behavioral invariant checks (language-match, length, no invented stats, no slurs, anti-repetition)
+const saffronVoiceLevel2 = getSystemInstruction("andhbhakt", "male", {
+  intensityLevel: 2,
+  intensityLabel: "POLITICAL_DISAGREEMENT",
+  isVoice: true,
+});
+assert(
+  saffronVoiceLevel2.includes("Match the user's language strictly") &&
+    saffronVoiceLevel2.includes("Never use Devanagari script"),
+  "Enforces language-match and Roman-script policy"
+);
+assert(
+  saffronVoiceLevel2.includes("2-3 spoken sentences"),
+  "Enforces 2-3 spoken sentences length rule"
+);
+assert(
+  saffronVoiceLevel2.includes("Never invent statistics") ||
+    saffronVoiceLevel2.includes("Do NOT invent statistics"),
+  "Enforces no invented statistics rule"
+);
+assert(
+  saffronVoiceLevel2.includes("Do not use slurs, threats, or personal abuse"),
+  "Enforces no slurs / personal abuse rule"
+);
+assert(
+  saffronVoiceLevel2.includes("Avoid repetitive openings") &&
+    saffronVoiceLevel2.includes("Do not use the same catchphrase repeatedly"),
+  "Enforces anti-repetition rule"
 );
 
 // Gender agreement test
