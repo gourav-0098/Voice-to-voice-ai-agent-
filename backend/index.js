@@ -28,6 +28,10 @@ import authRouter from "./routes/auth.js";
 import adminRouter from "./routes/admin.js";
 import voiceRouter from "./routes/voice.js";
 import {
+  checkQdrantStartupHealth,
+  getMemoryHealthStatus,
+} from "./services/memoryService.js";
+import {
   globalLimiter,
   authLimiter,
   sanitizeInput,
@@ -63,8 +67,11 @@ app.use((req, res, next) => {
   next();
 });
 
-// 1. Database Connection Middleware (Safe for both Vercel Serverless and Local Dev)
+// 1. Database Connection Middleware (Safe for both Vercel Serverless and Local Dev; bypass on instant health checks)
 app.use(async (req, res, next) => {
+  if (req.path === "/" || req.path === "/health") {
+    return next();
+  }
   try {
     console.log(`📍 [CHECKPOINT DB] Checking database connection for ${req.method} ${req.url}...`);
     await connectDB();
@@ -121,15 +128,33 @@ app.use("/api/voice", voiceRouter);
 // Favicon handler
 app.get("/favicon.ico", (req, res) => res.status(204).end());
 
-// Health check endpoint (Instantly responds 200 OK on Vercel)
-app.get("/", (req, res) => {
-  console.log("📍 [CHECKPOINT HEALTH] Health check route '/' reached!");
-  res.json({
+function buildHealthPayload() {
+  const memoryHealth = getMemoryHealthStatus();
+  return {
     status: "online",
     service: "Chatly Voice AI Backend",
     environment: process.env.NODE_ENV || (process.env.VERCEL ? "production (vercel)" : "development"),
+    memory: memoryHealth.status,
+    memoryDetails: {
+      status: memoryHealth.status,
+      checkedAt: memoryHealth.checkedAt,
+      ...(memoryHealth.reason ? { reason: memoryHealth.reason } : {}),
+    },
     timestamp: new Date().toISOString(),
-  });
+  };
+}
+
+// Health check endpoints
+app.get("/", (req, res) => {
+  console.log("📍 [CHECKPOINT HEALTH] Health check route '/' reached!");
+  res.json(buildHealthPayload());
+});
+
+app.get("/health", async (req, res) => {
+  if (getMemoryHealthStatus().status === "unknown") {
+    await checkQdrantStartupHealth({ timeoutMs: 2500 }).catch(() => {});
+  }
+  res.json(buildHealthPayload());
 });
 
 // 404 Handler
@@ -175,6 +200,9 @@ if (!process.env.VERCEL) {
         import("./services/embedderLifecycle.js").then(({ ensureEmbedderDaemon }) => {
           ensureEmbedderDaemon().catch((e) => console.warn("⚠️ Embedder daemon startup notice:", e.message));
         });
+
+        // Probe Qdrant memory startup health (no secrets logged)
+        checkQdrantStartupHealth().catch(() => {});
 
         // Probe Gemini model/key access matrix at startup (no keys printed)
         Promise.all([
