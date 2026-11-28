@@ -19,7 +19,7 @@ import { toolExecutor } from "../tools/toolExecutor.js";
 import { toolRegistry } from "../tools/toolRegistry.js";
 import { ToolRouter } from "../tools/toolRouter.js";
 import { systemSettingsService } from "./systemSettingsService.js";
-import aiService, { supportsThinkingBudgetZero } from "./aiService.js";
+import aiService, { getThinkingConfigForModel } from "./aiService.js";
 import { routeQuery } from "./queryRouter.js";
 import { classifyResearchIntent, RESEARCH_INTENTS } from "./research/researchIntentClassifier.js";
 import { executeAdaptiveResearch } from "./research/researchOrchestrator.js";
@@ -314,8 +314,9 @@ export async function callCognitiveModel({
             maxOutputTokens: maxTokens,
             abortSignal: signal || undefined,
           };
-          if (tier === "FAST" && maxTokens <= 400 && supportsThinkingBudgetZero(model)) {
-            geminiConfig.thinkingConfig = { thinkingBudget: 0 };
+          if (tier === "FAST" && maxTokens <= 400) {
+            const tCfg = getThinkingConfigForModel(model, maxTokens);
+            if (tCfg) geminiConfig.thinkingConfig = tCfg;
           }
 
           const generatePromise = client.models.generateContent({

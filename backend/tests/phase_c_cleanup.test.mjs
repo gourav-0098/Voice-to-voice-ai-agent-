@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { geminiKeyManager } from "../services/geminiKeyManager.js";
-import { GEMINI_CANDIDATE_MODELS } from "../services/aiService.js";
+import { GEMINI_CANDIDATE_MODELS, getThinkingConfigForModel } from "../services/aiService.js";
 
 let passed = 0;
 let failed = 0;
@@ -42,6 +42,14 @@ await test("probeModelKeyMatrix probes real keys at startup without throwing or 
     assert.ok(Array.isArray(entry.supported));
     assert.ok(Array.isArray(entry.unsupported));
   }
+});
+
+await test("getThinkingConfigForModel returns thinkingBudget:0 for supported models and thinkingLevel:MINIMAL for flash-lite models", () => {
+  assert.deepEqual(getThinkingConfigForModel("gemini-3.1-flash-lite", 220), { thinkingBudget: 0 });
+  assert.deepEqual(getThinkingConfigForModel("gemini-2.5-flash", 220), { thinkingBudget: 0 });
+  assert.deepEqual(getThinkingConfigForModel("gemini-3.5-flash-lite", 220), { thinkingLevel: "MINIMAL" });
+  assert.deepEqual(getThinkingConfigForModel("gemini-flash-lite-latest", 220), { thinkingLevel: "MINIMAL" });
+  assert.equal(getThinkingConfigForModel("gemini-2.5-flash", 1000), undefined);
 });
 
 console.log(`\n📊 PHASE C (C3) UNIT TESTS: ${passed}/${passed + failed} PASSED (${failed} FAILED)`);

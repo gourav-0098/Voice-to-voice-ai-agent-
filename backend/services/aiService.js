@@ -413,6 +413,13 @@ export function supportsThinkingBudgetZero(modelName = "") {
   return !THINKING_BUDGET_ZERO_UNSUPPORTED.has(normalized);
 }
 
+export function getThinkingConfigForModel(modelName = "", maxTokens = 250) {
+  if (maxTokens > 500) return undefined;
+  return supportsThinkingBudgetZero(modelName)
+    ? { thinkingBudget: 0 }
+    : { thinkingLevel: "MINIMAL" };
+}
+
 // Initialize Gemini client (uses multi-key manager)
 function getGeminiClient() {
   return geminiKeyManager.getClient()?.client || null;
@@ -509,22 +516,21 @@ async function callGemini({ prompt, history = [], systemInstruction, maxTokens =
           maxOutputTokens: maxTokens,
           temperature,
         };
-        if (maxTokens <= 500 && supportsThinkingBudgetZero(model)) {
-          geminiConfig.thinkingConfig = { thinkingBudget: 0 };
+        const thinkingCfg = getThinkingConfigForModel(model, maxTokens);
+        if (thinkingCfg) {
+          geminiConfig.thinkingConfig = thinkingCfg;
         }
 
-        const generatePromise = client.models.generateContent({
-          model,
-          contents,
-          config: geminiConfig,
-        });
-
-        const geminiTimeoutMs = Math.max(12000, Math.min(60000, Math.ceil((maxTokens || 250) * 25)));
-        const timeoutPromise = new Promise((_, reject) =>
-          setTimeout(() => reject(new Error(`Gemini ${model} request timed out after ${geminiTimeoutMs}ms`)), geminiTimeoutMs)
-        );
-
-        const response = await Promise.race([generatePromise, timeoutPromise]);
+        let response = await Promise.race([
+          client.models.generateContent({
+            model,
+            contents,
+            config: geminiConfig,
+          }),
+          new Promise((_, reject) =>
+            setTimeout(() => reject(new Error(`Gemini ${model} request timed out after ${Math.max(12000, Math.min(60000, Math.ceil((maxTokens || 250) * 25)))}ms`)), Math.max(12000, Math.min(60000, Math.ceil((maxTokens || 250) * 25))))
+          ),
+        ]);
 
         const candidate = response.candidates?.[0];
         const functionCalls = candidate?.content?.parts?.filter((p) => p.functionCall) || [];
@@ -574,8 +580,9 @@ async function callGemini({ prompt, history = [], systemInstruction, maxTokens =
             maxOutputTokens: maxTokens,
             temperature,
           };
-          if (maxTokens <= 500 && supportsThinkingBudgetZero(model)) {
-            followUpConfig.thinkingConfig = { thinkingBudget: 0 };
+          const followUpThinkingCfg = getThinkingConfigForModel(model, maxTokens);
+          if (followUpThinkingCfg) {
+            followUpConfig.thinkingConfig = followUpThinkingCfg;
           }
 
           const followUp = await client.models.generateContent({
@@ -599,6 +606,20 @@ async function callGemini({ prompt, history = [], systemInstruction, maxTokens =
         reply = cleanForVoice(reply, { forVoiceAudio: false });
         if (candidate?.finishReason === "MAX_TOKENS") {
           reply = trimToLastCompleteSentence(reply);
+          if (reply.length < 40) {
+            const raisedTokens = Math.max(maxTokens * 2, 400);
+            console.warn(`⚠️ [GEMINI] Model ${model} hit MAX_TOKENS with <40 chars (${reply.length}c). Retrying once with maxOutputTokens=${raisedTokens}...`);
+            const retryConfig = { ...geminiConfig, maxOutputTokens: raisedTokens };
+            const retryResp = await client.models.generateContent({ model, contents, config: retryConfig });
+            const retryCand = retryResp.candidates?.[0];
+            let retryReply = cleanForVoice(retryResp.text || retryCand?.content?.parts?.[0]?.text || "", { forVoiceAudio: false });
+            if (retryCand?.finishReason === "MAX_TOKENS") {
+              retryReply = trimToLastCompleteSentence(retryReply);
+            }
+            if (retryReply.length > reply.length) {
+              reply = retryReply;
+            }
+          }
         }
         if (!reply) {
           throw new Error("Empty response returned from Gemini.");
