@@ -175,6 +175,14 @@ if (!process.env.VERCEL) {
         import("./services/embedderLifecycle.js").then(({ ensureEmbedderDaemon }) => {
           ensureEmbedderDaemon().catch((e) => console.warn("⚠️ Embedder daemon startup notice:", e.message));
         });
+
+        // Probe Gemini model/key access matrix at startup (no keys printed)
+        Promise.all([
+          import("./services/geminiKeyManager.js"),
+          import("./services/aiService.js"),
+        ]).then(([{ geminiKeyManager }, { GEMINI_CANDIDATE_MODELS }]) => {
+          geminiKeyManager.probeModelKeyMatrix(GEMINI_CANDIDATE_MODELS).catch(() => {});
+        });
       });
     });
   });

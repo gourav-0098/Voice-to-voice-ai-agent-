@@ -285,8 +285,11 @@ export async function callCognitiveModel({
       abortErr.name = "AbortError";
       throw abortErr;
     }
-    return await geminiKeyManager.executeWithFailover(async (client) => {
-      const modelsToTry = [...new Set([preferredModel, ...STABLE_GEMINI_FALLBACKS])];
+    return await geminiKeyManager.executeWithFailover(async (client, activeKey) => {
+      const modelsToTry = geminiKeyManager.getSupportedModelsForKey(
+        activeKey,
+        [...new Set([preferredModel, ...STABLE_GEMINI_FALLBACKS])]
+      );
       let lastErr = null;
 
       for (const model of modelsToTry) {
@@ -356,6 +359,9 @@ export async function callCognitiveModel({
             throw err;
           }
           const msg = String(err?.message || "");
+          if (msg.includes("404") || msg.includes("NOT_FOUND") || msg.includes("no longer available")) {
+            geminiKeyManager.markModelUnsupported(activeKey, model);
+          }
           if (msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED") || msg.includes("quota")) {
             // Re-throw immediately so executeWithFailover advances to the next key in the pool,
             // rather than repeating doomed requests with other models on the same exhausted key!

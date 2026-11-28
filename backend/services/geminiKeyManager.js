@@ -17,6 +17,7 @@ class GeminiKeyManager {
     this.keyPool = [];
     this.clientCache = new Map();
     this.keyStatus = new Map(); // key -> { rateLimitedUntil: timestamp, failureCount: number }
+    this.unsupportedModelsByKey = new Map(); // key -> Set<modelName>
     this.currentIndex = 0;
     this.refreshKeys();
   }
@@ -124,6 +125,73 @@ class GeminiKeyManager {
       client: this.clientCache.get(key),
       apiKey: key,
     };
+  }
+
+  markModelUnsupported(apiKey, modelName) {
+    if (!apiKey || !modelName) return;
+    const normalized = String(modelName).trim();
+    if (!this.unsupportedModelsByKey.has(apiKey)) {
+      this.unsupportedModelsByKey.set(apiKey, new Set());
+    }
+    this.unsupportedModelsByKey.get(apiKey).add(normalized);
+  }
+
+  isModelSupportedForKey(apiKey, modelName) {
+    if (!apiKey || !modelName) return true;
+    const set = this.unsupportedModelsByKey.get(apiKey);
+    return !set || !set.has(String(modelName).trim());
+  }
+
+  getSupportedModelsForKey(apiKey, models = []) {
+    return (models || []).filter((m) => this.isModelSupportedForKey(apiKey, m));
+  }
+
+  /**
+   * Probe model access across every configured key at startup (metadata-only, no tokens spent).
+   * Logs a clean model/key matrix without printing any API keys.
+   */
+  async probeModelKeyMatrix(models = []) {
+    const keys = this.getKeys();
+    const matrix = [];
+    if (keys.length === 0 || !models || models.length === 0) return matrix;
+
+    for (let i = 0; i < keys.length; i++) {
+      const apiKey = keys[i];
+      const slot = i + 1;
+      const { client } = this.getClient(apiKey) || {};
+      const supported = [];
+      const unsupported = [];
+
+      for (const m of models) {
+        if (!client) {
+          unsupported.push(`${m}(no_client)`);
+          continue;
+        }
+        try {
+          await Promise.race([
+            client.models.get({ model: m }),
+            new Promise((_, rej) => setTimeout(() => rej(new Error("TIMEOUT")), 6000)),
+          ]);
+          supported.push(m);
+        } catch (err) {
+          const msg = String(err?.message || "");
+          if (msg.includes("404") || msg.includes("NOT_FOUND") || msg.includes("no longer available")) {
+            this.markModelUnsupported(apiKey, m);
+            unsupported.push(`${m}(404)`);
+          } else {
+            // Non-404 errors (e.g., timeout/transient) do not permanently blacklist the model
+            supported.push(`${m}(unverified)`);
+          }
+        }
+      }
+
+      matrix.push({ slot, supported, unsupported });
+      console.log(
+        `🔎 [GEMINI MATRIX] Key #${slot}: accessible=[${supported.join(", ")}]${unsupported.length ? ` | unsupported=[${unsupported.join(", ")}]` : ""}`
+      );
+    }
+
+    return matrix;
   }
 
   /**

@@ -392,7 +392,7 @@ export const DEFAULT_SYSTEM_INSTRUCTION = {
 };
 
 // List of Gemini models to cycle through (Priority 1)
-const GEMINI_CANDIDATE_MODELS = [
+export const GEMINI_CANDIDATE_MODELS = [
   "gemini-3.1-flash-lite",
   "gemini-3.6-flash",
   "gemini-3.5-flash-lite",
@@ -496,8 +496,9 @@ async function callGemini({ prompt, history = [], systemInstruction, maxTokens =
 
   return await geminiKeyManager.executeWithFailover(async (client, activeKey) => {
     let lastError = null;
+    const candidateModels = geminiKeyManager.getSupportedModelsForKey(activeKey, GEMINI_CANDIDATE_MODELS);
 
-    for (const model of GEMINI_CANDIDATE_MODELS) {
+    for (const model of candidateModels) {
       try {
         console.log(`🤖 [GEMINI PRIMARY] Trying model: ${model}...`);
         let toolUsed = null;
@@ -607,6 +608,9 @@ async function callGemini({ prompt, history = [], systemInstruction, maxTokens =
         console.warn(`⚠️ [GEMINI] Model ${model} encountered an issue (${err.status || err.message}). Failing over...`);
         lastError = err;
         const msg = String(err?.message || "");
+        if (msg.includes("404") || msg.includes("NOT_FOUND") || msg.includes("no longer available")) {
+          geminiKeyManager.markModelUnsupported(activeKey, model);
+        }
         if (msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED") || msg.includes("quota")) {
           throw err; // Trigger key failover immediately in geminiKeyManager
         }
