@@ -14,7 +14,7 @@
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { evaluateResponse } from "./evaluator.mjs";
+import { evaluateResponse, computeRunMetrics } from "./evaluator.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, "../../");
@@ -395,6 +395,7 @@ async function main() {
   }
 
   const weightedScore = (((cleanPassCount * 1.0 + partialPassCount * 0.5) / total) * 100).toFixed(1);
+  const runMetrics = computeRunMetrics(allResults);
 
   // Write summary section to Markdown report
   const summarySection = `
@@ -405,6 +406,7 @@ async function main() {
 - **Hard Failures (Non-Timeout):** ${trueFailures.length} (${((trueFailures.length / total) * 100).toFixed(1)}%)
 - **Harness Timeouts (>=85s):** ${timeoutRecords.length} (${((timeoutRecords.length / total) * 100).toFixed(1)}%)
 - **Honest Abstentions:** ${abstainedRecords.length}
+- **Raw Evidence Dumps:** ${runMetrics.rawEvidenceDumpCount}/${total} (${runMetrics.rawEvidenceDumpPct})
 - **Transport Errors:** ${errorCount}
 - **Weighted Score:** ${weightedScore}%
 
@@ -444,6 +446,9 @@ async function main() {
           hardFailures: trueFailures.length,
           timeouts: timeoutRecords.length,
           abstentions: abstainedRecords.length,
+          rawEvidenceDumpCount: runMetrics.rawEvidenceDumpCount,
+          rawEvidenceDumpShare: runMetrics.rawEvidenceDumpShare,
+          rawEvidenceDumpPct: runMetrics.rawEvidenceDumpPct,
           errors: errorCount,
           weightedScore: `${weightedScore}%`,
           cleanPassRate: `${((cleanPassCount / total) * 100).toFixed(1)}%`,
