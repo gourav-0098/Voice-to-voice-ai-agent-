@@ -519,6 +519,18 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
         confidence: "HIGH",
       });
 
+      const resolvedFallbackUsed =
+        thinkingResult.fallbackUsed ||
+        thinkingResult.synthesisMeta?.fallbackUsed ||
+        thinkingResult.latencyWaterfall?.synthesis?.fallbackUsed ||
+        null;
+      const resolvedDegraded = Boolean(
+        thinkingResult.degraded ||
+        thinkingResult.synthesisDegraded ||
+        thinkingResult.synthesisMeta?.degraded ||
+        resolvedFallbackUsed
+      );
+
       sendEvent("done", {
         status: "SUCCESS",
         reply: replyText,
@@ -531,6 +543,9 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
         ragSource: "thinking_engine",
         citations: thinkingResult.citations,
         latencyWaterfall: thinkingResult.latencyWaterfall || null,
+        fallbackUsed: resolvedFallbackUsed,
+        degraded: resolvedDegraded,
+        synthesisMeta: thinkingResult.synthesisMeta || thinkingResult.latencyWaterfall?.synthesis || null,
         urlObservability: thinkingResult.urlObservability || [],
         mode: canonicalMode,
       });

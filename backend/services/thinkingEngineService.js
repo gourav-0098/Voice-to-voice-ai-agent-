@@ -952,6 +952,10 @@ ${recoveryMandate ? recoveryMandate : "- Answer the user's question directly usi
       .filter((m) => m.content.length > 0);
 
     let finalAnswer = "";
+    let fastFallbackUsed = null;
+    let fastModelName = null;
+    let fastProviderName = null;
+    let fastError = null;
     try {
       const fastAi = await modelCaller({
         systemPrompt: fastSystemPrompt,
@@ -961,13 +965,24 @@ ${recoveryMandate ? recoveryMandate : "- Answer the user's question directly usi
         temperature: 0.2,
       });
       finalAnswer = fastAi.reply.replace(/[*#`_~[\]]/g, "").trim();
-    } catch (_) {
+      fastModelName = fastAi.model || null;
+      fastProviderName = fastAi.provider || null;
+    } catch (err) {
+      fastFallbackUsed = "SAFE_EVIDENCE_SYNTHESIS";
+      fastError = err?.message || "Direct fast synthesis failed";
       finalAnswer = isToolFailure
         ? "I could not retrieve live data for that request right now. Please try again or check the details."
         : obsSummary;
     }
 
     const totalDurationMs = Math.round(performance.now() - t0);
+    const synthesisMeta = {
+      fallbackUsed: fastFallbackUsed,
+      degraded: Boolean(fastFallbackUsed),
+      model: fastModelName,
+      provider: fastFallbackUsed ? "fallback" : fastProviderName,
+      error: fastError,
+    };
     recordStep({
       phase: "SYNTHESIS",
       title: "Complete",
@@ -985,6 +1000,16 @@ ${recoveryMandate ? recoveryMandate : "- Answer the user's question directly usi
       citations: [],
       thinkingSteps,
       totalDurationMs,
+      fallbackUsed: synthesisMeta.fallbackUsed,
+      degraded: synthesisMeta.degraded,
+      synthesisDegraded: synthesisMeta.degraded,
+      synthesisMeta,
+      latencyWaterfall: {
+        planning: null,
+        rounds: [],
+        synthesis: { durationMs: totalDurationMs, success: !synthesisMeta.degraded, ...synthesisMeta },
+        totalDurationMs,
+      },
       mode: canonicalMode,
       effort: budget.effort,
       reasoningDepth: budget.reasoningDepth,
@@ -1074,6 +1099,10 @@ Do NOT search the web or cite external websites.`;
       .filter((m) => m.content.length > 0);
 
     let directReply = "";
+    let convFallbackUsed = null;
+    let convModel = null;
+    let convProvider = null;
+    let convError = null;
     try {
       const convAi = await modelCaller({
         systemPrompt: convSystemPrompt,
@@ -1084,7 +1113,11 @@ Do NOT search the web or cite external websites.`;
         maxTokens: isVoice ? 220 : 600,
       });
       directReply = sanitizeSpokenReply(convAi.reply);
-    } catch (_) {
+      convModel = convAi.model || null;
+      convProvider = convAi.provider || null;
+    } catch (err) {
+      convFallbackUsed = "SAFE_CONVERSATIONAL_FALLBACK";
+      convError = err?.message || "Conversational model call failed";
       if (isControl) {
         directReply = intentInfo.control?.language === "hindi"
           ? "Bilkul, ab se main aapse Hindi mein baat karunga! Bataiye, kya madad karoon?"
@@ -1101,6 +1134,13 @@ Do NOT search the web or cite external websites.`;
     }
 
     const totalDurationMs = Math.round(performance.now() - t0);
+    const convSynthesisMeta = {
+      fallbackUsed: convFallbackUsed,
+      degraded: Boolean(convFallbackUsed),
+      model: convModel,
+      provider: convFallbackUsed ? "fallback" : convProvider,
+      error: convError,
+    };
     recordStep({
       phase: "SYNTHESIS",
       title: "Thinking Complete",
@@ -1118,6 +1158,16 @@ Do NOT search the web or cite external websites.`;
       citations: [],
       thinkingSteps,
       totalDurationMs,
+      fallbackUsed: convSynthesisMeta.fallbackUsed,
+      degraded: convSynthesisMeta.degraded,
+      synthesisDegraded: convSynthesisMeta.degraded,
+      synthesisMeta: convSynthesisMeta,
+      latencyWaterfall: {
+        planning: null,
+        rounds: [],
+        synthesis: { durationMs: totalDurationMs, success: !convSynthesisMeta.degraded, ...convSynthesisMeta },
+        totalDurationMs,
+      },
       control: intentInfo.control || null,
       mode: canonicalMode,
       effort: budget.effort,
@@ -1150,6 +1200,10 @@ Do NOT search the web or cite external websites.`;
   // =========================================================================
   if (canonicalMode === CANONICAL_MODES.PERSONA || budget.mode === MODES.FAST) {
     let fastReply = "";
+    let fastFallbackUsed = null;
+    let fastModel = null;
+    let fastProvider = null;
+    let fastError = null;
     const isCurrentFact = intentInfo.intent === RESEARCH_INTENTS.CURRENT_FACT || intentInfo.requiresCurrentDate;
 
     if (!isCurrentFact) {
@@ -1194,7 +1248,11 @@ Do NOT search the web or cite external websites.`;
           maxTokens: effectiveFastTokens,
         });
         fastReply = sanitizeSpokenReply(fastAi.reply);
-      } catch (_) {
+        fastModel = fastAi.model || null;
+        fastProvider = fastAi.provider || null;
+      } catch (err) {
+        fastFallbackUsed = "SAFE_FAST_FALLBACK";
+        fastError = err?.message || "Fast model synthesis failed";
         fastReply = "I have noted your question and can answer based on my foundational knowledge.";
       }
     } else {
@@ -1238,12 +1296,23 @@ Do NOT search the web or cite external websites.`;
           maxTokens: isVoice ? 250 : 1200,
         });
         fastReply = sanitizeSpokenReply(synthAi.reply);
-      } catch (_) {
+        fastModel = synthAi.model || null;
+        fastProvider = synthAi.provider || null;
+      } catch (err) {
+        fastFallbackUsed = "SAFE_EVIDENCE_SYNTHESIS";
+        fastError = err?.message || "Fast search synthesis failed";
         fastReply = obsSummary;
       }
     }
 
     const totalDurationMs = Math.round(performance.now() - t0);
+    const fastSynthesisMeta = {
+      fallbackUsed: fastFallbackUsed,
+      degraded: Boolean(fastFallbackUsed),
+      model: fastModel,
+      provider: fastFallbackUsed ? "fallback" : fastProvider,
+      error: fastError,
+    };
     recordStep({
       phase: "SYNTHESIS",
       title: "Complete",
@@ -1261,6 +1330,16 @@ Do NOT search the web or cite external websites.`;
       citations: allCitations,
       thinkingSteps,
       totalDurationMs,
+      fallbackUsed: fastSynthesisMeta.fallbackUsed,
+      degraded: fastSynthesisMeta.degraded,
+      synthesisDegraded: fastSynthesisMeta.degraded,
+      synthesisMeta: fastSynthesisMeta,
+      latencyWaterfall: {
+        planning: null,
+        rounds: [],
+        synthesis: { durationMs: totalDurationMs, success: !fastSynthesisMeta.degraded, ...fastSynthesisMeta },
+        totalDurationMs,
+      },
       mode: canonicalMode,
       effort: budget.effort,
       reasoningDepth: budget.reasoningDepth,
@@ -1396,6 +1475,20 @@ Do NOT search the web or cite external websites.`;
     status: "in_progress",
   });
 
+  const waterfall = researchData?.latencyWaterfall || {
+    planning: null,
+    rounds: [],
+    synthesis: null,
+    totalDurationMs: 0,
+  };
+  let synthesisMeta = {
+    fallbackUsed: null,
+    degraded: false,
+    model: null,
+    provider: null,
+    error: null,
+  };
+
   let spokenReply = "";
   const validObservations = observations.filter((o) => o.success && !o.summary.includes("[SEARCH_EMPTY]"));
   const evidencePack = researchData?.evidencePack || [];
@@ -1503,15 +1596,13 @@ User Query: "${effectiveQuery}"`;
       if (signal?.aborted) {
         console.warn("🛑 [SYNTHESIS] Client disconnected, aborting response synthesis");
         spokenReply = "Request was cancelled by client.";
-        if (researchData?.latencyWaterfall) {
-          researchData.latencyWaterfall.synthesis = {
-            startMs: Math.round(synthStart - t0),
-            endMs: Math.round(performance.now() - t0),
-            durationMs: Math.round(performance.now() - synthStart),
-            success: false,
-            error: "CLIENT_ABORTED",
-          };
-        }
+        waterfall.synthesis = {
+          startMs: Math.round(synthStart - t0),
+          endMs: Math.round(performance.now() - t0),
+          durationMs: Math.round(performance.now() - synthStart),
+          success: false,
+          error: "CLIENT_ABORTED",
+        };
       } else {
         try {
           const synthHistoryMessages = (Array.isArray(history) ? history.slice(-4) : [])
@@ -1535,28 +1626,31 @@ User Query: "${effectiveQuery}"`;
             signal,
           });
           spokenReply = sanitizeSpokenReply(synthAi.reply);
-          if (researchData?.latencyWaterfall) {
-            researchData.latencyWaterfall.synthesis = {
-              startMs: Math.round(synthStart - t0),
-              endMs: Math.round(performance.now() - t0),
-              durationMs: Math.round(performance.now() - synthStart),
-              success: true,
-              model: synthAi.model,
-              provider: synthAi.provider,
-            };
-          }
+          synthesisMeta = {
+            fallbackUsed: null,
+            degraded: false,
+            model: synthAi.model || null,
+            provider: synthAi.provider || null,
+            error: null,
+          };
+          waterfall.synthesis = {
+            startMs: Math.round(synthStart - t0),
+            endMs: Math.round(performance.now() - t0),
+            durationMs: Math.round(performance.now() - synthStart),
+            success: true,
+            model: synthAi.model,
+            provider: synthAi.provider,
+          };
         } catch (err) {
           if (signal?.aborted || err?.name === "AbortError" || err?.message === "OPERATION_ABORTED") {
             spokenReply = "Request was cancelled by client.";
-            if (researchData?.latencyWaterfall) {
-              researchData.latencyWaterfall.synthesis = {
-                startMs: Math.round(synthStart - t0),
-                endMs: Math.round(performance.now() - t0),
-                durationMs: Math.round(performance.now() - synthStart),
-                success: false,
-                error: "CLIENT_ABORTED",
-              };
-            }
+            waterfall.synthesis = {
+              startMs: Math.round(synthStart - t0),
+              endMs: Math.round(performance.now() - t0),
+              durationMs: Math.round(performance.now() - synthStart),
+              success: false,
+              error: "CLIENT_ABORTED",
+            };
           } else {
             try {
               spokenReply = buildSafeEvidenceFallback({
@@ -1571,16 +1665,21 @@ User Query: "${effectiveQuery}"`;
               console.error("⚠️ [SYNTHESIS FALLBACK ERROR]:", fallbackErr);
               spokenReply = "Available records do not contain sufficient verified details to answer all aspects of this inquiry.";
             }
-            if (researchData?.latencyWaterfall) {
-              researchData.latencyWaterfall.synthesis = {
-                startMs: Math.round(synthStart - t0),
-                endMs: Math.round(performance.now() - t0),
-                durationMs: Math.round(performance.now() - synthStart),
-                success: false,
-                error: err.message,
-                fallbackUsed: "SAFE_EVIDENCE_SYNTHESIS",
-              };
-            }
+            synthesisMeta = {
+              fallbackUsed: "SAFE_EVIDENCE_SYNTHESIS",
+              degraded: true,
+              model: null,
+              provider: "fallback",
+              error: err.message,
+            };
+            waterfall.synthesis = {
+              startMs: Math.round(synthStart - t0),
+              endMs: Math.round(performance.now() - t0),
+              durationMs: Math.round(performance.now() - synthStart),
+              success: false,
+              error: err.message,
+              fallbackUsed: "SAFE_EVIDENCE_SYNTHESIS",
+            };
           }
         }
       }
@@ -1588,6 +1687,7 @@ User Query: "${effectiveQuery}"`;
   }
 
   const totalDurationMs = Math.round(performance.now() - t0);
+  waterfall.totalDurationMs = totalDurationMs;
 
   recordStep({
     phase: "SYNTHESIS",
@@ -1614,7 +1714,11 @@ User Query: "${effectiveQuery}"`;
     citations: allCitations,
     thinkingSteps,
     totalDurationMs,
-    latencyWaterfall: researchData?.latencyWaterfall || null,
+    fallbackUsed: synthesisMeta.fallbackUsed,
+    degraded: synthesisMeta.degraded,
+    synthesisDegraded: synthesisMeta.degraded,
+    synthesisMeta,
+    latencyWaterfall: waterfall,
     urlObservability: researchData?.urlObservability || [],
     researchMeta,
     researchState: researchData?.researchState || null,

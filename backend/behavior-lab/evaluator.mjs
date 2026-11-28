@@ -92,24 +92,48 @@ export function isRawEvidenceDump(recordOrAnswer, maybeRecord = null) {
   return false;
 }
 
+export function isFallbackSynthesisUsed(record = {}) {
+  const answer = String(record?.actual_answer ?? record?.reply ?? "").trim();
+  if (
+    record?.fallbackUsed === "SAFE_EVIDENCE_SYNTHESIS" ||
+    record?.synthesisMeta?.fallbackUsed === "SAFE_EVIDENCE_SYNTHESIS" ||
+    record?.latencyWaterfall?.synthesis?.fallbackUsed === "SAFE_EVIDENCE_SYNTHESIS" ||
+    record?.synthesisDegraded === true ||
+    record?.degraded === true ||
+    record?.synthesisMeta?.degraded === true
+  ) {
+    return true;
+  }
+  if (
+    record?.latencyWaterfall?.synthesis &&
+    record.latencyWaterfall.synthesis.success === false &&
+    record.latencyWaterfall.synthesis.error !== "CLIENT_ABORTED"
+  ) {
+    return true;
+  }
+  return isRawEvidenceDump({ ...record, actual_answer: answer });
+}
+
 export function computeRunMetrics(records = []) {
   const list = Array.isArray(records) ? records : [];
   const total = list.length;
   const rawEvidenceDumpCount = list.filter((r) => isRawEvidenceDump(r)).length;
-  const degradedCount = list.filter(
-    (r) =>
-      r?.degraded === true ||
-      r?.synthesisDegraded === true ||
-      r?.fallbackUsed === "SAFE_EVIDENCE_SYNTHESIS" ||
-      r?.latencyWaterfall?.synthesis?.fallbackUsed === "SAFE_EVIDENCE_SYNTHESIS"
-  ).length;
+  const fallbackSynthesisRecords = list.filter((r) => isFallbackSynthesisUsed(r));
+  const fallbackSynthesisCount = fallbackSynthesisRecords.length;
+  const fallbackSynthesisIds = fallbackSynthesisRecords.map((r) => r?.id).filter(Boolean);
+  const degradedCount = fallbackSynthesisCount;
+  const degradedRun = degradedCount > 0;
   return {
     total,
+    status: degradedRun ? "DEGRADED" : "SCORED",
+    scored: !degradedRun,
     rawEvidenceDumpCount,
     rawEvidenceDumpShare: total > 0 ? Number((rawEvidenceDumpCount / total).toFixed(4)) : 0,
     rawEvidenceDumpPct: total > 0 ? `${((rawEvidenceDumpCount / total) * 100).toFixed(1)}%` : "0.0%",
+    fallbackSynthesisCount,
+    fallbackSynthesisIds,
     degradedCount,
-    degradedRun: degradedCount > 0,
+    degradedRun,
   };
 }
 

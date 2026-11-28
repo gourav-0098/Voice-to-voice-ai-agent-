@@ -15,6 +15,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { evaluateResponse, computeRunMetrics } from "./evaluator.mjs";
+import { runResearchEvalPreflight } from "../services/evalPreflight.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, "../../");
@@ -23,33 +24,103 @@ const RUNS_DIR = path.join(__dirname, "runs");
 const REPORTS_DIR = path.join(__dirname, "reports");
 
 const SSE_URL = process.env.CHATLY_SSE_URL || "http://localhost:5000/api/voice/stream";
+const AUTH_TOKEN = process.env.CHATLY_AUTH_TOKEN || "";
 
-if (!fs.existsSync(RUNS_DIR)) fs.mkdirSync(RUNS_DIR, { recursive: true });
-if (!fs.existsSync(REPORTS_DIR)) fs.mkdirSync(REPORTS_DIR, { recursive: true });
+function getNumericFlag(args, flag, defaultVal) {
+  const eq = args.find((a) => a.startsWith(`--${flag}=`));
+  if (eq) return Math.max(0, parseInt(eq.split("=")[1], 10) || defaultVal);
+  const idx = args.indexOf(`--${flag}`);
+  if (idx >= 0 && args[idx + 1]) return Math.max(0, parseInt(args[idx + 1], 10) || defaultVal);
+  return defaultVal;
+}
 
-const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
-const JSONL_LOG_PATH = path.join(RUNS_DIR, `set_c_run_${timestamp}.jsonl`);
-const MD_LOG_PATH = path.join(REPORTS_DIR, `set_c_answers_and_thinking_log.md`);
-const JSON_SUMMARY_PATH = path.join(REPORTS_DIR, `set_c_answers_and_thinking_log.json`);
+function getStringFlag(args, flag, defaultVal) {
+  const eq = args.find((a) => a.startsWith(`--${flag}=`));
+  if (eq) return eq.split("=")[1] || defaultVal;
+  const idx = args.indexOf(`--${flag}`);
+  if (idx >= 0 && args[idx + 1]) return args[idx + 1];
+  return defaultVal;
+}
 
-// Write initial Markdown header
-const mdHeader = `# Chatly Intelligence Evaluation: Set C Benchmark (50 Questions)
-**Timestamp:** ${new Date().toISOString()}  
-**Target Server:** ${SSE_URL}  
-**Source Dataset:** \`set_c_questions.json\` (50 questions, C001–C050)  
-**Mode:** Pure Text-to-Text with Full Cognitive Thinking Logs  
+export function buildSetCRunSummary(allResults = [], { totalRequested } = {}) {
+  const sorted = [...allResults].sort((a, b) => String(a.id || "").localeCompare(String(b.id || "")));
+  const total = totalRequested || sorted.length || 1;
 
----
+  let cleanPassCount = 0;
+  let partialPassCount = 0;
+  let hardFailureCount = 0;
+  let timeoutCount = 0;
+  let errorCount = 0;
 
-## Evaluation Progress & Results Log
+  for (const r of sorted) {
+    if (r.taskCompletionStatus === "CLEAN_PASS") cleanPassCount++;
+    else if (r.taskCompletionStatus === "PARTIAL_PASS") partialPassCount++;
+    else hardFailureCount++;
 
-`;
-fs.writeFileSync(MD_LOG_PATH, mdHeader, "utf8");
+    if (r.transportStatus === "TIMEOUT") timeoutCount++;
+    else if (r.transportStatus === "HTTP_ERROR") errorCount++;
+  }
+
+  const durations = sorted.map((r) => r.elapsedMs || 0).sort((a, b) => a - b);
+  const p50Latency = durations[Math.floor(durations.length * 0.5)] || 0;
+  const p90Latency = durations[Math.floor(durations.length * 0.9)] || 0;
+  const meanLatency = Math.round(durations.reduce((a, b) => a + b, 0) / (durations.length || 1));
+  const minLatency = durations[0] || 0;
+  const maxLatency = durations[durations.length - 1] || 0;
+
+  const timeoutRecords = sorted.filter((r) => r.status === "TIMEOUT" || r.elapsedMs >= 85000);
+  const trueFailures = sorted.filter((r) => r.taskCompletionStatus === "HARD_FAILURE" && r.status !== "TIMEOUT" && r.elapsedMs < 85000);
+
+  const isAbstain = (ans) => {
+    if (!ans) return false;
+    const lower = ans.toLowerCase();
+    return (
+      lower.includes("unable to verify") ||
+      lower.includes("could not be verified") ||
+      lower.includes("could not verify") ||
+      lower.includes("couldn't verify") ||
+      lower.includes("no available evidence") ||
+      lower.includes("available information doesn't specify") ||
+      lower.includes("available information does not specify") ||
+      lower.includes("not specified in the provided") ||
+      lower.includes("exact words are not specified") ||
+      lower.includes("was not publicly disclosed")
+    );
+  };
+  const abstainedRecords = sorted.filter((r) => isAbstain(r.actual_answer));
+
+  const runMetrics = computeRunMetrics(sorted);
+  const rawWeightedScore = (((cleanPassCount * 1.0 + partialPassCount * 0.5) / total) * 100).toFixed(1);
+  const rawCleanPassRate = ((cleanPassCount / total) * 100).toFixed(1);
+
+  return {
+    sorted,
+    total,
+    cleanPassCount,
+    partialPassCount,
+    hardFailureCount,
+    timeoutCount,
+    errorCount,
+    timeoutRecords,
+    trueFailures,
+    abstainedRecords,
+    minLatency,
+    p50Latency,
+    meanLatency,
+    p90Latency,
+    maxLatency,
+    runMetrics,
+    scored: runMetrics.scored,
+    status: runMetrics.status,
+    weightedScore: runMetrics.degradedRun ? null : `${rawWeightedScore}%`,
+    cleanPassRate: runMetrics.degradedRun ? null : `${rawCleanPassRate}%`,
+  };
+}
 
 /**
  * Executes a single question via SSE stream, capturing thinking steps and tokens.
  */
-async function executeQuestion(item, timeoutMs = 85000) {
+async function executeQuestion(item, { timeoutMs = 85000, persona = "conversational" } = {}) {
   const query = item.query || item.prompt;
   const mode = "SEARCH";
   const effort = item.difficulty === "hard" ? "HIGH" : (item.difficulty === "medium" ? "MEDIUM" : "LOW");
@@ -65,20 +136,25 @@ async function executeQuestion(item, timeoutMs = 85000) {
   let errorMessage = null;
 
   try {
+    const headers = {
+      "Content-Type": "application/json",
+      "x-behavior-lab": "true",
+      "x-guest-id": `lab_c_${item.id}`,
+    };
+    if (AUTH_TOKEN) {
+      headers["Authorization"] = `Bearer ${AUTH_TOKEN}`;
+    }
+
     const res = await fetch(SSE_URL, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-behavior-lab": "true",
-        "x-guest-id": `lab_c_${item.id}`,
-      },
+      headers,
       signal: controller.signal,
       body: JSON.stringify({
         text: query,
         message: query,
         mode,
         effort,
-        persona: "professional",
+        persona,
         voiceModel: "aura-asteria-en",
         skipAudio: true,
         textOnly: true,
@@ -162,6 +238,9 @@ async function executeQuestion(item, timeoutMs = 85000) {
 
   const citations = doneData?.citations || [];
   const latencyWaterfall = doneData?.latencyWaterfall || null;
+  const fallbackUsed = doneData?.fallbackUsed || latencyWaterfall?.synthesis?.fallbackUsed || null;
+  const synthesisMeta = doneData?.synthesisMeta || latencyWaterfall?.synthesis || null;
+  const degraded = Boolean(doneData?.degraded || synthesisMeta?.degraded || fallbackUsed);
   const urlObservability = doneData?.urlObservability || [];
 
   const baseRecord = {
@@ -183,6 +262,9 @@ async function executeQuestion(item, timeoutMs = 85000) {
     toolsUsed,
     citations,
     latencyWaterfall,
+    fallbackUsed,
+    degraded,
+    synthesisMeta,
     urlObservability,
   };
 
@@ -193,9 +275,9 @@ async function executeQuestion(item, timeoutMs = 85000) {
 /**
  * Appends a record to both JSONL and Markdown log files.
  */
-function logResult(record, index, total) {
+function logResult(record, index, total, paths) {
   // 1. Append JSONL
-  fs.appendFileSync(JSONL_LOG_PATH, JSON.stringify(record) + "\n", "utf8");
+  fs.appendFileSync(paths.jsonlPath, JSON.stringify(record) + "\n", "utf8");
 
   // 2. Append Markdown Section
   const thinkingDetails = record.thinkingSteps.length > 0
@@ -215,7 +297,7 @@ function logResult(record, index, total) {
   const mdSection = `
 ### [${index}/${total}] ${record.id} — ${record.category.toUpperCase()}
 - **Query:** \`${record.query}\`
-- **Result:** \`${record.taskCompletionStatus}\` (Semantic: \`${record.semanticStatus}\`, Transport: \`${record.transportStatus}\`)
+- **Result:** \`${record.taskCompletionStatus}\` (Semantic: \`${record.semanticStatus}\`, Transport: \`${record.transportStatus}\`)${record.degraded ? ` | **DEGRADED FALLBACK**` : ""}
 - **Latency:** \`${record.elapsedMs}ms\` | **Mode:** \`${record.mode}\` | **Effort:** \`${record.effort}\`
 - **Tools Used:** ${record.toolsUsed.length > 0 ? record.toolsUsed.map((t) => `\`${t}\``).join(", ") : "None"}
 - **Evaluator Notes:** ${record.evaluatorNotes && record.evaluatorNotes.length > 0 ? record.evaluatorNotes.join("; ") : "Clean"}
@@ -230,32 +312,81 @@ ${thinkingDetails}
 ---
 `;
 
-  fs.appendFileSync(MD_LOG_PATH, mdSection, "utf8");
+  fs.appendFileSync(paths.mdPath, mdSection, "utf8");
 }
 
 async function main() {
-  console.log("================================================================================");
-  console.log("🚀 CHATLY BENCHMARK RUNNER: Set C (50 Questions)");
-  console.log(`   JSONL Log: ${JSONL_LOG_PATH}`);
-  console.log(`   Markdown Log: ${MD_LOG_PATH}`);
-  console.log(`   JSON Summary: ${JSON_SUMMARY_PATH}`);
-  console.log("================================================================================\n");
+  const args = process.argv.slice(2);
+  const sliceCount = getNumericFlag(args, "slice", 0);
+  const concurrency = Math.max(1, getNumericFlag(args, "concurrency", 1));
+  const delayMs = getNumericFlag(args, "delay-ms", 500);
+  const persona = getStringFlag(args, "persona", "conversational");
+  const preflightOnly = args.includes("--preflight-only");
+  const forceGroq = args.includes("--force-groq");
+  const allowGroqFallback = args.includes("--allow-groq-fallback");
+  const skipPreflight = args.includes("--skip-preflight");
 
   const raw = fs.readFileSync(QUESTION_FILE, "utf8");
   const data = JSON.parse(raw);
-  const questions = data.questions || [];
+  const allQuestions = data.questions || [];
+  const questions = sliceCount > 0 ? allQuestions.slice(0, sliceCount) : allQuestions;
   const total = questions.length;
-  console.log(`Found ${total} questions in Set C.\n`);
+
+  if (!skipPreflight) {
+    console.log("🔎 Running Research Eval Preflight (checking synthesis model quota headroom)...");
+    const preflight = await runResearchEvalPreflight({
+      questionCount: total,
+      forceGroq,
+      allowGroqFallback,
+    });
+    console.log(`   Preflight Result: ok=${preflight.ok} | provider=${preflight.provider} | activeModel=${preflight.activeModel || "none"}`);
+    console.log(`   Reason: ${preflight.reason}`);
+    if (!preflight.ok) {
+      console.error("❌ [PREFLIGHT REFUSED] Aborting research eval before sending any query so results do not silently degrade into fallback mode.");
+      process.exit(2);
+    }
+    if (preflightOnly) {
+      console.log("✅ [--preflight-only] Synthesis quota check passed.");
+      process.exit(0);
+    }
+  } else if (preflightOnly) {
+    console.log("⏭️ Preflight skipped via --skip-preflight.");
+    process.exit(0);
+  }
+
+  if (!fs.existsSync(RUNS_DIR)) fs.mkdirSync(RUNS_DIR, { recursive: true });
+  if (!fs.existsSync(REPORTS_DIR)) fs.mkdirSync(REPORTS_DIR, { recursive: true });
+
+  const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const paths = {
+    jsonlPath: path.join(RUNS_DIR, `set_c_run_${timestamp}.jsonl`),
+    mdPath: path.join(REPORTS_DIR, `set_c_answers_and_thinking_log.md`),
+    jsonSummaryPath: path.join(REPORTS_DIR, `set_c_answers_and_thinking_log.json`),
+  };
+
+  const mdHeader = `# Chatly Intelligence Evaluation: Set C Benchmark (${total} Questions)
+**Timestamp:** ${new Date().toISOString()}  
+**Target Server:** ${SSE_URL}  
+**Source Dataset:** \`set_c_questions.json\` (${total} questions)  
+**Mode:** Pure Text-to-Text with Full Cognitive Thinking Logs  
+**Persona:** \`${persona}\` | **Concurrency:** ${concurrency}
+
+---
+
+## Evaluation Progress & Results Log
+
+`;
+  fs.writeFileSync(paths.mdPath, mdHeader, "utf8");
+
+  console.log("================================================================================");
+  console.log(`🚀 CHATLY BENCHMARK RUNNER: Set C (${total} Questions)`);
+  console.log(`   JSONL Log: ${paths.jsonlPath}`);
+  console.log(`   Markdown Log: ${paths.mdPath}`);
+  console.log(`   JSON Summary: ${paths.jsonSummaryPath}`);
+  console.log("================================================================================\n");
+  console.log(`Found ${total} questions to execute (concurrency=${concurrency}, persona=${persona}).\n`);
 
   const allResults = [];
-  let cleanPassCount = 0;
-  let partialPassCount = 0;
-  let hardFailureCount = 0;
-  let timeoutCount = 0;
-  let errorCount = 0;
-
-  // Concurrency = 2 with 500ms jitter between questions
-  const CONCURRENCY = 2;
   let cursor = 0;
 
   async function worker(workerId) {
@@ -267,63 +398,41 @@ async function main() {
       console.log(`[Worker ${workerId}] [${qNum}/${total}] Starting ${item.id} (${item.category}): "${item.query.slice(0, 60)}..."`);
 
       try {
-        const record = await executeQuestion(item);
+        const record = await executeQuestion(item, { persona });
         allResults.push(record);
-
-        if (record.taskCompletionStatus === "CLEAN_PASS") cleanPassCount++;
-        else if (record.taskCompletionStatus === "PARTIAL_PASS") partialPassCount++;
-        else hardFailureCount++;
-
-        if (record.transportStatus === "TIMEOUT") timeoutCount++;
-        else if (record.transportStatus === "HTTP_ERROR") errorCount++;
-
-        logResult(record, qNum, total);
-
-        console.log(`[Worker ${workerId}] [${qNum}/${total}] Finished ${item.id} in ${record.elapsedMs}ms | Result: ${record.taskCompletionStatus} | Steps: ${record.thinkingStepsCount} | Ans Len: ${record.actual_answer.length}`);
+        logResult(record, qNum, total, paths);
+        console.log(`[Worker ${workerId}] [${qNum}/${total}] Finished ${item.id} in ${record.elapsedMs}ms | Result: ${record.taskCompletionStatus}${record.degraded ? " [DEGRADED]" : ""} | Steps: ${record.thinkingStepsCount} | Ans Len: ${record.actual_answer.length}`);
       } catch (err) {
         console.error(`[Worker ${workerId}] [${qNum}/${total}] Unhandled error on ${item.id}:`, err.message);
       }
 
-      await new Promise((r) => setTimeout(r, 500));
+      if (delayMs > 0) {
+        await new Promise((r) => setTimeout(r, delayMs));
+      }
     }
   }
 
-  const workers = Array.from({ length: CONCURRENCY }, (_, i) => worker(i + 1));
+  const workers = Array.from({ length: concurrency }, (_, i) => worker(i + 1));
   await Promise.all(workers);
 
-  // Sort all results by ID for clean JSON output
-  allResults.sort((a, b) => a.id.localeCompare(b.id));
-
-  // Compute Latency Distribution
-  const durations = allResults.map((r) => r.elapsedMs || 0).sort((a, b) => a - b);
-  const p50Latency = durations[Math.floor(durations.length * 0.5)] || 0;
-  const p90Latency = durations[Math.floor(durations.length * 0.9)] || 0;
-  const meanLatency = Math.round(durations.reduce((a, b) => a + b, 0) / (durations.length || 1));
-  const minLatency = durations[0] || 0;
-  const maxLatency = durations[durations.length - 1] || 0;
-
-  // Separate Timeouts from Hard Failures
-  const timeoutRecords = allResults.filter((r) => r.status === "TIMEOUT" || r.elapsedMs >= 85000);
-  const trueFailures = allResults.filter((r) => r.taskCompletionStatus === "HARD_FAILURE" && r.status !== "TIMEOUT" && r.elapsedMs < 85000);
-
-  // Honest Abstentions check
-  const isAbstain = (ans) => {
-    if (!ans) return false;
-    const lower = ans.toLowerCase();
-    return (
-      lower.includes("unable to verify") ||
-      lower.includes("could not be verified") ||
-      lower.includes("could not verify") ||
-      lower.includes("couldn't verify") ||
-      lower.includes("no available evidence") ||
-      lower.includes("available information doesn't specify") ||
-      lower.includes("available information does not specify") ||
-      lower.includes("not specified in the provided") ||
-      lower.includes("exact words are not specified") ||
-      lower.includes("was not publicly disclosed")
-    );
-  };
-  const abstainedRecords = allResults.filter((r) => isAbstain(r.actual_answer));
+  const summary = buildSetCRunSummary(allResults, { totalRequested: total });
+  const {
+    sorted,
+    cleanPassCount,
+    partialPassCount,
+    hardFailureCount,
+    timeoutCount,
+    errorCount,
+    timeoutRecords,
+    trueFailures,
+    abstainedRecords,
+    minLatency,
+    p50Latency,
+    meanLatency,
+    p90Latency,
+    maxLatency,
+    runMetrics,
+  } = summary;
 
   // Compute Latency Waterfall aggregates
   let totalPlanningMs = 0, planningCount = 0;
@@ -335,7 +444,7 @@ async function main() {
 
   const allUrlObservability = [];
 
-  for (const r of allResults) {
+  for (const r of sorted) {
     if (r.urlObservability && Array.isArray(r.urlObservability)) {
       allUrlObservability.push(...r.urlObservability);
     }
@@ -394,12 +503,13 @@ async function main() {
     }
   }
 
-  const weightedScore = (((cleanPassCount * 1.0 + partialPassCount * 0.5) / total) * 100).toFixed(1);
-  const runMetrics = computeRunMetrics(allResults);
+  const scoreLine = summary.scored
+    ? `${summary.weightedScore}`
+    : `DEGRADED (not scored — fallback synthesis used on ${runMetrics.fallbackSynthesisCount}/${total} questions)`;
 
-  // Write summary section to Markdown report
   const summarySection = `
-## Final Benchmark Execution Summary: Set C (50 Questions)
+## Final Benchmark Execution Summary: Set C (${total} Questions)
+- **Run Status:** ${summary.status}
 - **Total Questions:** ${total}
 - **Clean Passes:** ${cleanPassCount} (${((cleanPassCount / total) * 100).toFixed(1)}%)
 - **Partial Passes:** ${partialPassCount} (${((partialPassCount / total) * 100).toFixed(1)}%)
@@ -407,8 +517,9 @@ async function main() {
 - **Harness Timeouts (>=85s):** ${timeoutRecords.length} (${((timeoutRecords.length / total) * 100).toFixed(1)}%)
 - **Honest Abstentions:** ${abstainedRecords.length}
 - **Raw Evidence Dumps:** ${runMetrics.rawEvidenceDumpCount}/${total} (${runMetrics.rawEvidenceDumpPct})
+- **Fallback Synthesis Used:** ${runMetrics.fallbackSynthesisCount}/${total}${runMetrics.fallbackSynthesisIds.length ? ` (${runMetrics.fallbackSynthesisIds.join(", ")})` : ""}
 - **Transport Errors:** ${errorCount}
-- **Weighted Score:** ${weightedScore}%
+- **Weighted Score:** ${scoreLine}
 
 ### Latency Distribution
 - **Min:** ${minLatency}ms
@@ -431,15 +542,19 @@ async function main() {
 - **Failed / Blocked Extractions:** ${urlStats.failed} (${urlStats.totalAttempted > 0 ? ((urlStats.failed / urlStats.totalAttempted) * 100).toFixed(1) : 0}%)
 - **Failure Reasons:** ${JSON.stringify(urlStats.byFailureReason, null, 2)}
 `;
-  fs.appendFileSync(MD_LOG_PATH, summarySection, "utf8");
+  fs.appendFileSync(paths.mdPath, summarySection, "utf8");
 
-  // Write full structured JSON summary
   fs.writeFileSync(
-    JSON_SUMMARY_PATH,
+    paths.jsonSummaryPath,
     JSON.stringify(
       {
         meta: {
           timestamp: new Date().toISOString(),
+          status: summary.status,
+          scored: summary.scored,
+          degradedReason: summary.scored
+            ? null
+            : `Fallback synthesis used on ${runMetrics.fallbackSynthesisCount}/${total} question(s): ${runMetrics.fallbackSynthesisIds.join(", ")}`,
           totalQuestions: total,
           cleanPasses: cleanPassCount,
           partialPasses: partialPassCount,
@@ -449,9 +564,11 @@ async function main() {
           rawEvidenceDumpCount: runMetrics.rawEvidenceDumpCount,
           rawEvidenceDumpShare: runMetrics.rawEvidenceDumpShare,
           rawEvidenceDumpPct: runMetrics.rawEvidenceDumpPct,
+          fallbackSynthesisCount: runMetrics.fallbackSynthesisCount,
+          fallbackSynthesisIds: runMetrics.fallbackSynthesisIds,
           errors: errorCount,
-          weightedScore: `${weightedScore}%`,
-          cleanPassRate: `${((cleanPassCount / total) * 100).toFixed(1)}%`,
+          weightedScore: summary.weightedScore,
+          cleanPassRate: summary.cleanPassRate,
           latency: {
             minMs: minLatency,
             p50Ms: p50Latency,
@@ -469,7 +586,7 @@ async function main() {
           },
           urlExtractionStats: urlStats,
         },
-        results: allResults,
+        results: sorted,
       },
       null,
       2
@@ -478,16 +595,18 @@ async function main() {
   );
 
   console.log("\n================================================================================");
-  console.log("🏁 SET C BENCHMARK RUN COMPLETE!");
+  console.log(`🏁 SET C BENCHMARK RUN COMPLETE! Status: ${summary.status}${summary.scored ? "" : " (NOT SCORED)"}`);
   console.log(`   Clean Pass: ${cleanPassCount}/${total} | Partial: ${partialPassCount} | Hard Failure: ${hardFailureCount} | Timeouts: ${timeoutCount} | Errors: ${errorCount}`);
-  console.log(`   JSONL Log:     ${JSONL_LOG_PATH}`);
-  console.log(`   Markdown Log:  ${MD_LOG_PATH}`);
-  console.log(`   JSON Summary:  ${JSON_SUMMARY_PATH}`);
+  console.log(`   JSONL Log:     ${paths.jsonlPath}`);
+  console.log(`   Markdown Log:  ${paths.mdPath}`);
+  console.log(`   JSON Summary:  ${paths.jsonSummaryPath}`);
   console.log("================================================================================\n");
 }
 
-main().catch((err) => {
-  console.error("Fatal benchmark runner failure:", err);
-  process.exit(1);
-});
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  main().catch((err) => {
+    console.error("Fatal benchmark runner failure:", err);
+    process.exit(1);
+  });
+}
 
