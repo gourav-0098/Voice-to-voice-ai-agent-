@@ -19,7 +19,7 @@ import { toolExecutor } from "../tools/toolExecutor.js";
 import { toolRegistry } from "../tools/toolRegistry.js";
 import { ToolRouter } from "../tools/toolRouter.js";
 import { systemSettingsService } from "./systemSettingsService.js";
-import aiService from "./aiService.js";
+import aiService, { supportsThinkingBudgetZero } from "./aiService.js";
 import { routeQuery } from "./queryRouter.js";
 import { classifyResearchIntent, RESEARCH_INTENTS } from "./research/researchIntentClassifier.js";
 import { executeAdaptiveResearch } from "./research/researchOrchestrator.js";
@@ -311,7 +311,7 @@ export async function callCognitiveModel({
             maxOutputTokens: maxTokens,
             abortSignal: signal || undefined,
           };
-          if (tier === "FAST" && maxTokens <= 400) {
+          if (tier === "FAST" && maxTokens <= 400 && supportsThinkingBudgetZero(model)) {
             geminiConfig.thinkingConfig = { thinkingBudget: 0 };
           }
 
@@ -1160,7 +1160,10 @@ Do NOT search the web or cite external websites.`;
         budget.effort === EFFORT_LEVELS.HIGH;
 
       const isExplicitTechnicalReport = /\b(code|coding|multi-file|architecture|blueprint|roadmap|report|2000 words)\b/i.test(effectiveQuery);
-      const usePersonaFastPrompt = !isLongFormFast || (Boolean(isVoice) && !isExplicitTechnicalReport);
+      const usePersonaFastPrompt =
+        canonicalMode === CANONICAL_MODES.PERSONA ||
+        !isLongFormFast ||
+        (Boolean(isVoice) && !isExplicitTechnicalReport);
 
       const fastPrompt = usePersonaFastPrompt
         ? effectiveQuery

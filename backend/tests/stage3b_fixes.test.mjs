@@ -7,8 +7,8 @@
  */
 
 import assert from "node:assert/strict";
-import { shouldBypassVoiceCache, isCacheableVoiceReply } from "../routes/voice.js";
-import { trimToLastCompleteSentence } from "../services/aiService.js";
+import { shouldBypassVoiceCache, isCacheableVoiceReply, shouldPersistVoiceTurn } from "../routes/voice.js";
+import { trimToLastCompleteSentence, supportsThinkingBudgetZero } from "../services/aiService.js";
 import { isFollowUpQuery, resolveTopicContinuity } from "../services/research/researchTopicMemory.js";
 import {
   countSentences,
@@ -36,6 +36,12 @@ function test(name, fn) {
 console.log("🧪 RUNNING STEP 3b UNIT TESTS\n");
 
 // 1. semanticCache guardrails
+test("Disables history & memory persistence when x-behavior-lab is set", () => {
+  assert.equal(shouldPersistVoiceTurn({ userId: "user_123", isLab: true }), false);
+  assert.equal(shouldPersistVoiceTurn({ userId: null, isLab: false }), false);
+  assert.equal(shouldPersistVoiceTurn({ userId: "user_123", isLab: false }), true);
+});
+
 test("Bypasses cache when x-behavior-lab is set", () => {
   assert.equal(shouldBypassVoiceCache({ isLab: true, canonicalMode: "RESEARCH" }), true);
   assert.equal(isCacheableVoiceReply({ reply: "Valid answer.", provider: "gemini", canonicalMode: "RESEARCH", isLab: true }), false);
@@ -68,6 +74,14 @@ test("Never caches fallback/error replies even in RESEARCH mode", () => {
 });
 
 // 2. Sentence-boundary trimming
+test("supportsThinkingBudgetZero excludes flash-lite models that return 400 INVALID_ARGUMENT", () => {
+  assert.equal(supportsThinkingBudgetZero("gemini-3.1-flash-lite"), true);
+  assert.equal(supportsThinkingBudgetZero("gemini-2.5-flash"), true);
+  assert.equal(supportsThinkingBudgetZero("gemini-3.5-flash"), true);
+  assert.equal(supportsThinkingBudgetZero("gemini-3.5-flash-lite"), false);
+  assert.equal(supportsThinkingBudgetZero("gemini-flash-lite-latest"), false);
+});
+
 test("trimToLastCompleteSentence trims mid-phrase cutoffs to last complete sentence", () => {
   const raw = "Narendra Modi is the Prime Minister. He took office in May 2014 and led his party to";
   assert.equal(trimToLastCompleteSentence(raw), "Narendra Modi is the Prime Minister.");
@@ -135,3 +149,4 @@ test("Evaluator stat-claim detector catches unverified stats with units in polit
 
 console.log(`\n📊 STEP 3b UNIT TESTS: ${passed}/${passed + failed} PASSED (${failed} FAILED)`);
 if (failed > 0) process.exit(1);
+process.exit(0);

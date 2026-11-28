@@ -116,6 +116,10 @@ export function isCacheableVoiceReply({ reply = "", provider = "", canonicalMode
   return true;
 }
 
+export function shouldPersistVoiceTurn({ userId = null, isLab = false } = {}) {
+  return Boolean(userId) && !isLab;
+}
+
 // Helper to compute stable guest identifier from request
 function getGuestIdentifier(req) {
   const clientIp = req.ip || req.socket?.remoteAddress || "client_ip";
@@ -543,11 +547,11 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
 
     const retrievalTasks = [];
 
-    // History retrieval (only if user._id is present and client history not provided)
-    retrievalTasks.push((clientHistory && clientHistory.length > 0 || !user?._id) ? Promise.resolve([]) : Conversation.getRecentTurns(user._id, 8).catch(() => []));
+    // History retrieval (only if user._id is present, not a behavior-lab eval, and client history not provided)
+    retrievalTasks.push((clientHistory && clientHistory.length > 0 || !user?._id || isLab) ? Promise.resolve([]) : Conversation.getRecentTurns(user._id, 8).catch(() => []));
 
-    // Memory retrieval (strictly scoped to authenticated user._id, never for guests)
-    if ((route.intent === "MEMORY" || route.needsRag) && user?._id) {
+    // Memory retrieval (strictly scoped to authenticated user._id, never for guests or behavior-lab evals)
+    if ((route.intent === "MEMORY" || route.needsRag) && user?._id && !isLab) {
       retrievalTasks.push(memoryService.searchUserMemory(effectiveText, String(user._id), 2).catch(() => []));
     } else {
       retrievalTasks.push(Promise.resolve([]));
@@ -732,13 +736,13 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
       }, user?._id ? String(user._id) : null, isPersonalized);
     }
 
-    // Save full verbatim turn to MongoDB conversation history for authenticated users
-    if (user?._id) {
+    // Save full verbatim turn to MongoDB conversation history for authenticated non-lab users
+    if (shouldPersistVoiceTurn({ userId: user?._id, isLab })) {
       Conversation.appendTurn(user._id, userText, result.fullText).catch(() => {});
     }
 
-    // Asynchronously extract distilled, durable user memories only for authenticated users
-    if (user?._id) {
+    // Asynchronously extract distilled, durable user memories only for authenticated non-lab users
+    if (shouldPersistVoiceTurn({ userId: user?._id, isLab })) {
       setImmediate(() => {
         groqMemoryWorker.extractMemoriesAsync({
           userPrompt: userText,
@@ -822,7 +826,7 @@ router.post("/", voiceLimiter, optionalVerifyToken, async (req, res) => {
         mode: h.mode || h.canonicalMode || undefined,
       })).filter((h) => h.text.trim().length > 0);
       console.log(`✅ [VOICE CHECKPOINT 4] Using ${recentHistory.length} active session history items from client`);
-    } else if (user?._id) {
+    } else if (user?._id && !isLab) {
       console.log("📍 [VOICE CHECKPOINT 4] Fetching recent conversation turns from MongoDB...");
       try {
         recentHistory = await Conversation.getRecentTurns(user._id, 8);
@@ -894,7 +898,7 @@ router.post("/", voiceLimiter, optionalVerifyToken, async (req, res) => {
 
     try {
       const [personalMemoriesResult, adaptiveRagResult] = await Promise.allSettled([
-        user?._id ? memoryService.searchUserMemory(effectivePrompt, String(user._id), 2) : Promise.resolve([]),
+        (user?._id && !isLab) ? memoryService.searchUserMemory(effectivePrompt, String(user._id), 2) : Promise.resolve([]),
         adaptiveRagService.getPersonaGrounding(effectivePrompt, selectedPersona),
       ]);
 
@@ -968,8 +972,8 @@ router.post("/", voiceLimiter, optionalVerifyToken, async (req, res) => {
     const aiReply = aiResult.reply;
     console.log(`🤖 [VOICE CHECKPOINT 6] AI (${aiResult.provider} / ${aiResult.model}) replied in ${aiResult.latencyMs}ms: "${aiReply.slice(0, 100)}..."`);
 
-    // 5. Save exchange to MongoDB conversation history for logged-in users
-    if (user?._id) {
+    // 5. Save exchange to MongoDB conversation history for logged-in non-lab users
+    if (shouldPersistVoiceTurn({ userId: user?._id, isLab })) {
       console.log("📍 [VOICE CHECKPOINT 7] Saving exchange to MongoDB...");
       try {
         await Conversation.appendTurn(user._id, prompt, aiReply, aiResult.toolUsed);
@@ -979,8 +983,8 @@ router.post("/", voiceLimiter, optionalVerifyToken, async (req, res) => {
       }
     }
 
-    // 6. Asynchronously index memory into Qdrant Vector Cloud ONLY for logged-in users
-    if (user?._id) {
+    // 6. Asynchronously index memory into Qdrant Vector Cloud ONLY for logged-in non-lab users
+    if (shouldPersistVoiceTurn({ userId: user?._id, isLab })) {
       memoryService
         .saveUserMemory(`User: ${prompt} | Chatly: ${aiReply}`, String(user._id))
         .catch((err) => console.warn("⚠️ Qdrant async save warning:", err.message));

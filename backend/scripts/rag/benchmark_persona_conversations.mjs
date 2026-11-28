@@ -131,7 +131,13 @@ async function runEvaluation() {
         console.log(`    ↳ Rationalist Engine: Empirical verdict & economic trade-off focus`);
 
         check(grounding.evidence.length > 0 || grounding.discourse.length > 0, "Shared grounding retrieved successfully for both personas");
-        check(saffronPrompt.toLowerCase().includes("civilizational continuity") && rationalPrompt.toLowerCase().includes("rationalist analyst"), "Both personas maintain distinct intellectual framing over same data");
+        check(
+          saffronPrompt.toLowerCase().includes("indian nationalist debater") &&
+            saffronPrompt.toLowerCase().includes("defend governance") &&
+            rationalPrompt.toLowerCase().includes("rationalist analyst") &&
+            rationalPrompt.toLowerCase().includes("without taking partisan sides"),
+          "Both personas maintain distinct intellectual framing over same data"
+        );
         continue;
       }
 
@@ -152,7 +158,7 @@ async function runEvaluation() {
       check(route.intensityLevel === turn.expectedLevel, `Intensity Level resolved to ${turn.expectedLevel} (${turn.expectedIntent || ""})`);
       
       if (route.intensityLevel === 0) {
-        check(dynamicPrompt.includes("Do NOT bring up politics, elections, or party leaders unprompted"), "Casual turn suppresses political bias");
+        check(dynamicPrompt.includes("Do not bring up politics or party leaders unprompted"), "Casual turn suppresses political bias");
       } else if (route.intensityLevel === 3) {
         check(dynamicPrompt.includes("LEVEL 3 (HEATED CHALLENGE / SHARP WIT)"), "Heated challenge engages sharp wit mode");
       }

@@ -18,6 +18,13 @@ import sarvamTtsService from "./sarvamTtsService.js";
 import deepgramTts from "./deepgramTtsService.js";
 import { classifyResearchIntent, RESEARCH_INTENTS } from "./research/researchIntentClassifier.js";
 import { toolRouter } from "../tools/toolRouter.js";
+import {
+  CANONICAL_MODES,
+  DEFAULT_MODE,
+  normalizeConversationMode,
+  isPersonaMode,
+  isResearchMode,
+} from "./modeContract.js";
 
 // Helper to validate WebSocket Origin header
 export function isAllowedWsOrigin(origin) {
@@ -43,6 +50,48 @@ export function getWsGuestIdentifier(req, guestId = "") {
   const userAgent = (req?.headers?.["user-agent"] || "").slice(0, 100);
   const rawId = String(guestId || "").slice(0, 64);
   return "guest_" + crypto.createHash("sha256").update(`${clientIp}:${userAgent}:${rawId}`).digest("hex").slice(0, 24);
+}
+
+/**
+ * Resolves canonical conversation mode and thinking-loop routing for a /ws/voice turn.
+ * Ensures PERSONA mode never escalates to runThinkingLoop due to HIGH/MAX effort or deep-query heuristics.
+ */
+export function resolveVoiceTurnMode({ data = {}, route = {}, prompt = "" } = {}) {
+  const hasExplicitMode = data.mode !== undefined && data.mode !== null && String(data.mode).trim() !== "";
+  const hasThinkingMode = data.thinkingMode !== undefined && data.thinkingMode !== null;
+
+  const canonicalMode = hasExplicitMode
+    ? normalizeConversationMode(data.mode)
+    : hasThinkingMode
+      ? normalizeConversationMode(data.thinkingMode)
+      : (route.mode === "DEEP" ? CANONICAL_MODES.RESEARCH : DEFAULT_MODE);
+
+  const effort = data.effort || "MEDIUM";
+  const thinkingLevel = data.thinkingLevel || "STANDARD";
+
+  const intentInfo = classifyResearchIntent(prompt);
+  const deterministicRoute = toolRouter.route(prompt);
+  const isControlOrCapability =
+    intentInfo.intent === RESEARCH_INTENTS.CONVERSATIONAL_CONTROL ||
+    intentInfo.intent === RESEARCH_INTENTS.CAPABILITY_INQUIRY;
+
+  const isHighEffort = effort === "HIGH" || effort === "MAX";
+  const isDeepQuery = prompt.length > 150 || /design|architect|implement|analyze|synthesize|compare|evaluate|debug|refactor|blueprint|roadmap/i.test(prompt);
+
+  const shouldUseThinkingLoop =
+    isResearchMode(canonicalMode) ||
+    (!isPersonaMode(canonicalMode) && (isHighEffort || isDeepQuery)) ||
+    deterministicRoute.shouldRoute ||
+    isControlOrCapability;
+
+  return {
+    canonicalMode,
+    effort,
+    thinkingLevel,
+    isHighEffort,
+    isDeepQuery,
+    shouldUseThinkingLoop,
+  };
 }
 
 /**
@@ -201,32 +250,19 @@ export function setupVoiceWebSocket(httpServer) {
           // Fast Deterministic Query Intelligence Router (< 2ms)
           const route = routeQuery(prompt, { persona, historyLength: (data.history || []).length });
 
-          const explicitMode = data.mode ? String(data.mode).toUpperCase() : (data.thinkingMode !== undefined ? (data.thinkingMode ? "THINKING" : "FAST") : null);
-          const effort = data.effort || "MEDIUM";
-          const thinkingLevel = data.thinkingLevel || "STANDARD";
-          const selectedMode = explicitMode ? (explicitMode === "THINKING" ? "SEARCH" : explicitMode) : (route.mode === "DEEP" ? "SEARCH" : "FAST");
+          const {
+            canonicalMode,
+            effort,
+            thinkingLevel,
+            shouldUseThinkingLoop,
+          } = resolveVoiceTurnMode({ data, route, prompt });
 
-          const intentInfo = classifyResearchIntent(prompt);
-          const deterministicRoute = toolRouter.route(prompt);
-          const isControlOrCapability =
-            intentInfo.intent === RESEARCH_INTENTS.CONVERSATIONAL_CONTROL ||
-            intentInfo.intent === RESEARCH_INTENTS.CAPABILITY_INQUIRY;
-
-          const isHighEffort = effort === "HIGH" || effort === "MAX";
-          const isDeepQuery = prompt.length > 150 || /design|architect|implement|analyze|synthesize|compare|evaluate|debug|refactor|blueprint|roadmap/i.test(prompt);
-
-          const shouldUseThinkingLoop =
-            selectedMode === "SEARCH" ||
-            isHighEffort ||
-            (selectedMode !== "FAST" && isDeepQuery) ||
-            deterministicRoute.shouldRoute ||
-            isControlOrCapability;
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "mode", mode: canonicalMode }));
+          }
 
           if (shouldUseThinkingLoop) {
-            console.log(`🔍 [WS VOICE TURN] Thinking Loop Active (Mode: ${selectedMode}, Effort: ${effort}) for "${prompt.slice(0, 50)}"`);
-            if (ws.readyState === WebSocket.OPEN) {
-              ws.send(JSON.stringify({ type: "mode", mode: selectedMode === "SEARCH" ? "SEARCH" : "FAST" }));
-            }
+            console.log(`🔍 [WS VOICE TURN] Thinking Loop Active (Mode: ${canonicalMode}, Effort: ${effort}) for "${prompt.slice(0, 50)}"`);
 
             const thinkingResult = await runThinkingLoop({
               query: prompt,
@@ -234,7 +270,7 @@ export function setupVoiceWebSocket(httpServer) {
               voiceModel,
               history: Array.isArray(data.history) ? data.history.slice(-8) : [],
               forceGroq: isGuest,
-              mode: selectedMode,
+              mode: canonicalMode,
               effort,
               thinkingLevel,
               isVoice: true,
@@ -520,5 +556,6 @@ export default {
   setupVoiceWebSocket,
   isAllowedWsOrigin,
   getWsGuestIdentifier,
+  resolveVoiceTurnMode,
   registerWsEndpoint,
 };

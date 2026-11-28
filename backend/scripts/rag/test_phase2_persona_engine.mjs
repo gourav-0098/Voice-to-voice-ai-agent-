@@ -136,7 +136,7 @@ const saffronLevel0 = getSystemInstruction("andhbhakt", "male", {
   intensityLabel: "CASUAL_FRIEND",
 });
 assert(saffronLevel0.includes("LEVEL 0 (CASUAL FRIEND)"), "Level 0 prompt includes casual friend mode");
-assert(saffronLevel0.includes("Do NOT bring up politics, elections, or party leaders unprompted"), "Level 0 strictly avoids unprompted political lecturing");
+assert(saffronLevel0.includes("Do not bring up politics or party leaders unprompted"), "Level 0 strictly avoids unprompted political lecturing");
 
 // Level 3: Heated challenge test
 const saffronLevel3 = getSystemInstruction("andhbhakt", "male", {
@@ -144,8 +144,17 @@ const saffronLevel3 = getSystemInstruction("andhbhakt", "male", {
   intensityLabel: "HEATED_CHALLENGE",
 });
 assert(saffronLevel3.includes("LEVEL 3 (HEATED CHALLENGE / SHARP WIT)"), "Level 3 prompt includes sharp wit mode");
-assert(saffronLevel3.includes("ANTI-CARICATURE"), "Includes anti-caricature rules");
-assert(saffronLevel3.includes("NEVER repeat the same catchphrase or slogan"), "Explicitly forbids repetitive slogan looping");
+assert(
+  saffronLevel3.includes("Avoid repetitive openings") &&
+    saffronLevel3.includes("Never copy example sentences mechanically") &&
+    saffronLevel3.includes("Do not become submissive or robotic"),
+  "Includes anti-caricature rules"
+);
+assert(
+  saffronLevel3.includes("Do not use the same catchphrase repeatedly") &&
+    saffronLevel3.includes("Do not repeat the same comeback across conversations"),
+  "Explicitly forbids repetitive slogan looping"
+);
 
 // Gender agreement test
 const saffronFemale = getSystemInstruction("andhbhakt", "female_voice_priya", { intensityLevel: 1 });

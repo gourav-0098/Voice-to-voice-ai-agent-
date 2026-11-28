@@ -401,6 +401,18 @@ const GEMINI_CANDIDATE_MODELS = [
   "gemini-flash-latest",
 ];
 
+// Models verified to reject thinkingConfig.thinkingBudget: 0 with 400 INVALID_ARGUMENT
+const THINKING_BUDGET_ZERO_UNSUPPORTED = new Set([
+  "gemini-3.5-flash-lite",
+  "gemini-flash-lite-latest",
+]);
+
+export function supportsThinkingBudgetZero(modelName = "") {
+  const normalized = String(modelName || "").trim().toLowerCase();
+  if (!normalized) return false;
+  return !THINKING_BUDGET_ZERO_UNSUPPORTED.has(normalized);
+}
+
 // Initialize Gemini client (uses multi-key manager)
 function getGeminiClient() {
   return geminiKeyManager.getClient()?.client || null;
@@ -496,7 +508,7 @@ async function callGemini({ prompt, history = [], systemInstruction, maxTokens =
           maxOutputTokens: maxTokens,
           temperature,
         };
-        if (maxTokens <= 500) {
+        if (maxTokens <= 500 && supportsThinkingBudgetZero(model)) {
           geminiConfig.thinkingConfig = { thinkingBudget: 0 };
         }
 
@@ -561,7 +573,7 @@ async function callGemini({ prompt, history = [], systemInstruction, maxTokens =
             maxOutputTokens: maxTokens,
             temperature,
           };
-          if (maxTokens <= 500) {
+          if (maxTokens <= 500 && supportsThinkingBudgetZero(model)) {
             followUpConfig.thinkingConfig = { thinkingBudget: 0 };
           }
 

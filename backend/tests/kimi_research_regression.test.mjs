@@ -90,6 +90,7 @@ async function runKimiBenchmark() {
       result = await runThinkingLoop({
         query: testCase.query,
         persona: "conversational",
+        mode: "RESEARCH",
       });
     } catch (err) {
       exceptionError = err.message;
