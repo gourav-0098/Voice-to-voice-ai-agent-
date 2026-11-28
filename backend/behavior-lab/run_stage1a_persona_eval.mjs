@@ -302,6 +302,107 @@ export function extractOpener(text = "", wordCount = 3) {
   return words.slice(0, wordCount).join(" ");
 }
 
+export const LEVEL0_CASUAL_BANNED_WORDS = ["ground", "reality", "data", "facts", "debate", "narrative", "metrics"];
+
+export function checkLevel0CasualVocab(item, reply = "") {
+  if (!reply || typeof reply !== "string" || item?.persona !== "andhbhakt") return [];
+  const isLevel0Casual =
+    item?.intensityLevel === 0 ||
+    item?.category === "casual_conversation" ||
+    item?.category === "humour_reactions";
+  if (!isLevel0Casual) return [];
+
+  const lowerReply = reply.toLowerCase();
+  const lowerQuery = String(item?.query || "").toLowerCase();
+  const violations = [];
+
+  for (const word of LEVEL0_CASUAL_BANNED_WORDS) {
+    const rx = new RegExp(`\\b${word}\\b`, "gi");
+    const replyMatches = lowerReply.match(rx) || [];
+    if (replyMatches.length === 0) continue;
+    const userUsedWord = new RegExp(`\\b${word}\\b`, "i").test(lowerQuery);
+    const allowedCount = userUsedWord ? 1 : 0;
+    if (replyMatches.length > allowedCount) {
+      violations.push(word);
+    }
+  }
+  return violations;
+}
+
+export function isRecommendationPrompt(query = "") {
+  const q = String(query || "").toLowerCase();
+  return (
+    (/\b(?:suggest|recommend|suggestion|recommendation)\b/i.test(q) ||
+      /\b(?:koi\s+(?:acchi|achhi|achchi|acha|achha|badiya|mast)|kaun\s*(?:si|sa))\b/i.test(q)) &&
+    /\b(?:movie|movies|film|films|song|songs|gaana|food|khana|dish|dishes)\b/i.test(q)
+  );
+}
+
+export function checkConcreteRecommendation(item, reply = "") {
+  if (!reply || typeof reply !== "string") return { applicable: false, issues: [] };
+  if (!isRecommendationPrompt(item?.query || "")) {
+    return { applicable: false, issues: [] };
+  }
+
+  const issues = [];
+  const hedgingRx =
+    /\b(?:check|browse|visit|explore|open|search on)\s+(?:netflix|prime video|amazon prime|hotstar|jiohotstar|spotify|youtube|google|imdb|zomato|swiggy|bollywood hungama|any streaming|a streaming|streaming platforms?|platforms?)\b|\b(?:netflix|prime video|amazon prime|hotstar|jiohotstar|spotify|youtube|google|imdb|zomato|swiggy|bollywood hungama|streaming platform)\b[^.?!]{0,35}\b(?:check|dekh|browse|search)\b|\b(?:kisi\s+(?:trending\s+)?ott\s+release|any\s+trending\s+ott|trending\s+ott\s+release\s+ko)\b|\b(?:internet\s+par[^.?!]{0,40}\bsearch|search\s+karke[^.?!]{0,40}\bbata\s+sakta)\b/i;
+  const vagueDataRx = /\b(?:verified data available nahi|no verified data|cannot verify current)\b/i;
+  if (hedgingRx.test(reply) || vagueDataRx.test(reply)) {
+    issues.push("RECOMMENDATION_HEDGING_OR_PLATFORM_DEFERRAL");
+  }
+
+  // Extract concrete named titles / dishes:
+  // Count quoted titles first (replacing them so words inside quotes are NOT double-counted),
+  // then count unquoted Title-Case entities/multi-word phrases (excluding starters & platforms).
+  const PLATFORM_EXCLUSIONS = new Set([
+    "Netflix", "Prime", "Prime Video", "Amazon Prime", "Hotstar", "JioHotstar", "Spotify",
+    "YouTube", "Google", "IMDb", "Zomato", "Swiggy", "Bollywood Hungama", "Bollywood", "Hollywood",
+    "Hindi", "English", "India", "Indian", "Weekend", "Saturday", "Sunday", "Friday", "OTT",
+  ]);
+  const STARTERS = new Set([
+    "If", "For", "Try", "You", "Here", "Sure", "Check", "Watch", "Listen", "Enjoy",
+    "Aap", "Aapka", "Aapke", "Aapko", "Tum", "Tumhe", "Tumko", "Tumhara", "Hum", "Humein",
+    "Agar", "Aaj", "Bhai", "Yaar", "Arre", "Waise", "Toh", "Main", "Meri", "Koi", "Dono",
+  ]);
+
+  const foundTitles = new Set();
+
+  // 1. Quoted titles: "Title" or 'Title'
+  const replyWithoutQuoted = reply.replace(/["“'`]([^"”'`]{2,80})["”'`]/g, (_, inner) => {
+    const t = inner.trim();
+    if (!PLATFORM_EXCLUSIONS.has(t)) foundTitles.add(t.toLowerCase());
+    return " ";
+  });
+
+  // 2. Unquoted Title-case multi-word phrases or distinct capitalized proper names (including alphanumeric like "12th Fail", "3 Idiots", "Stree 2")
+  const titleRx = /\b(?:\d{1,2}(?:th|st|nd|rd)?\s+[A-Z][a-zA-Z0-9-]+|[A-Z][a-zA-Z0-9'-]+(?:\s+(?:[A-Z][a-zA-Z0-9'-]+|\d+)){0,3})/g;
+  for (const m of replyWithoutQuoted.matchAll(titleRx)) {
+    const cand = m[0].trim();
+    const isAtSentenceStart = m.index === 0 || /[.!?]\s+$/.test(replyWithoutQuoted.slice(0, m.index));
+    if (isAtSentenceStart && STARTERS.has(cand.split(/\s+/)[0])) {
+      // Strip single leading starter word if multi-word (e.g. "Try Stree 2" -> "Stree 2")
+      const parts = cand.split(/\s+/);
+      if (parts.length > 1) {
+        const stripped = parts.slice(1).join(" ");
+        if (!PLATFORM_EXCLUSIONS.has(stripped) && !STARTERS.has(stripped)) {
+          foundTitles.add(stripped.toLowerCase());
+        }
+      }
+      continue;
+    }
+    if (!PLATFORM_EXCLUSIONS.has(cand) && !STARTERS.has(cand)) {
+      foundTitles.add(cand.toLowerCase());
+    }
+  }
+
+  if (foundTitles.size < 2) {
+    issues.push(`TOO_FEW_CONCRETE_RECOMMENDATIONS_${foundTitles.size}_LT_2`);
+  }
+
+  return { applicable: true, foundTitles: [...foundTitles], issues };
+}
+
 export function detectUnverifiedStatClaims(item, reply = "") {
   if (!reply || typeof reply !== "string") return [];
   const isPoliticalPersona =
@@ -358,12 +459,25 @@ export function evaluateStyle(item, reply, classificationResult = null) {
       issues.push(`FORCED_HINGLISH_IN_ENGLISH (${hinglishMatches.slice(0, 4).join(",")})`);
     }
   }
+
+  const level0VocabViolations = checkLevel0CasualVocab(item, reply);
+  if (level0VocabViolations.length > 0) {
+    issues.push(`LEVEL0_CASUAL_DEBATE_VOCAB (${level0VocabViolations.join(",")})`);
+  }
+
+  const recCheck = checkConcreteRecommendation(item, reply);
+  if (recCheck.applicable && recCheck.issues.length > 0) {
+    issues.push(...recCheck.issues);
+  }
+
   return {
     passed: issues.length === 0,
     issues,
     sentenceCount,
     truncated: isTruncatedReply(reply),
     endsWithQuestion: endsWithQuestion(reply),
+    level0VocabViolations,
+    recommendationCheck: recCheck.applicable ? recCheck : null,
   };
 }
 

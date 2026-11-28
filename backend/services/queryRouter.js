@@ -82,9 +82,22 @@ export function routeQuery(queryText, options = {}) {
   }
 
   const isPolitical = POLITICAL_KEYWORDS.some((kw) => new RegExp(kw, "i").test(lowerQ));
+  const isCasualRecommendation =
+    !isPolitical &&
+    (/\b(?:suggest|recommend|suggestion|recommendation)\b/i.test(lowerQ) ||
+      /\b(?:koi\s+(?:acchi|achhi|achchi|acha|achha|badiya|mast|best)|kaun\s*(?:si|sa))\b/i.test(lowerQ)) &&
+    /\b(?:movie|movies|film|films|cinema|song|songs|gaana|gaane|music|track|playlist|food|khana|dish|dishes|recipe|snack|snacks|breakfast|lunch|dinner|sweet|dessert|street food|restaurant|cafe|book|novel|series|show)\b/i.test(lowerQ);
 
-  // Check 1: Chit-chat / Short conversational turns & banter (up to 10 words)
-  if (wordCount <= 10 && CHIT_CHAT_PATTERN.test(lowerQ) && !isPolitical) {
+  const isCasualBanter =
+    !isPolitical &&
+    !FACTUAL_INQUIRY_PATTERN.test(lowerQ) &&
+    !FACT_CHECK_PATTERN.test(lowerQ) &&
+    !LIVE_BREAKING_PATTERN.test(lowerQ) &&
+    (/\b(?:masala chai|ginger tea|coffee|samosa|pakora|whatsapp university|topper|chill|bored|sleepy|tired|hungry|weekend plan|kya scene|masti)\b/i.test(lowerQ) ||
+      /\b(?:i just had|just finished|just woke up|having a cup|lagta hai|lagti hai)\b/i.test(lowerQ));
+
+  // Check 1: Chit-chat / Short conversational turns, casual banter, & casual movie/song/food recommendations
+  if ((wordCount <= 10 && CHIT_CHAT_PATTERN.test(lowerQ) && !isPolitical) || isCasualBanter || isCasualRecommendation) {
     intent = "CHIT_CHAT";
     needsRag = false;
     needsLiveSearch = false;
