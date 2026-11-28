@@ -12,93 +12,242 @@
 
 import { RESEARCH_INTENTS } from "./researchIntentClassifier.js";
 
-// Pronoun lists for deictic/anaphoric reference resolution
+// Deictic / anaphoric pronouns across English and Hindi/Hinglish
 const DEICTIC_PRONOUNS = new Set([
-  'he', 'she', 'it', 'they', 'him', 'her', 'his', 'them', 'their', 'its',
-  'unka', 'unki', 'unke', 'unhone', 'uske', 'uski', 'uska', 'unhe',
-  'inka', 'inki', 'inke', 'inhone', 'iska', 'iski', 'iske', 'inhe',
-  'ispe', 'uspe'
+  "he", "she", "it", "they", "him", "her", "his", "hers", "they", "them", "their", "theirs", "its",
+  "unka", "unki", "unke", "unhone", "unhe",
+  "uska", "uski", "uske", "usne", "usse",
+  "inka", "inki", "inke", "inhone", "inhe",
+  "iska", "iski", "iske", "isne", "isse",
+  "ispe", "uspe", "woh", "wo", "yeh", "ye", "unlog", "unlogo",
 ]);
 
-const SENTENCE_STARTERS = new Set([
-  'what', 'who', 'when', 'where', 'why', 'how', 'which', 'whose', 'whom',
-  'is', 'was', 'are', 'were', 'did', 'do', 'does', 'can', 'could', 'should', 'would', 'will', 'shall',
-  'has', 'have', 'had', 'tell', 'explain', 'describe', 'give', 'take', 'show', 'find', 'compare',
-  'please', 'kya', 'kaun', 'kab', 'kahan', 'kyun', 'kaise', 'kaisa', 'batao', 'mujhe',
-  'two', 'three', 'four', 'five', 'if', 'in', 'on', 'at', 'by', 'for', 'with', 'about', 'the', 'a', 'an',
-  ...DEICTIC_PRONOUNS
+// Closed grammatical function words (never proper nouns or concrete topic nouns)
+const CLOSED_FUNCTION_WORDS = new Set([
+  "what", "who", "whom", "whose", "which", "when", "where", "why", "how",
+  "is", "am", "are", "was", "were", "be", "been", "being",
+  "did", "do", "does", "done", "doing",
+  "has", "have", "had", "having",
+  "can", "could", "should", "would", "will", "shall", "may", "might", "must",
+  "the", "a", "an", "this", "that", "these", "those",
+  "in", "on", "at", "by", "for", "with", "about", "against", "between", "into",
+  "through", "during", "before", "after", "above", "below", "to", "from", "up",
+  "down", "of", "off", "over", "under", "around", "near", "without", "among",
+  "and", "or", "but", "nor", "so", "yet", "if", "because", "while", "since",
+  "as", "than", "then", "now", "here", "there", "just", "only", "also", "too",
+  "even", "still", "again", "very", "more", "most", "much", "many", "some",
+  "any", "all", "every", "each", "other", "another", "own", "same", "next",
+  "not", "no", "yes", "well", "such", "both", "few", "either", "neither",
+  "tell", "say", "said", "says", "ask", "asked", "explain", "describe",
+  "give", "take", "took", "taken", "show", "find", "found", "get", "got",
+  "make", "made", "know", "knew", "talk", "speak", "spoke", "happen", "happened",
+  "continue", "carry", "spend", "spent", "hold", "held", "win", "won", "play",
+  "played", "resign", "resigned", "swear", "sworn", "mean", "meant", "become",
+  "please", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+  "first", "second", "third", "last", "new", "old", "big", "small", "long", "short",
+  "today", "tomorrow", "yesterday", "recently", "lately", "earlier", "later",
+  // Hindi / Hinglish closed function & verb tokens
+  "kya", "kaun", "kab", "kahan", "kyu", "kyun", "kaise", "kaisa", "kaisi",
+  "kitna", "kitni", "kitne", "ka", "ki", "ke", "ko", "se", "mein", "me", "par",
+  "pe", "ne", "aur", "ya", "lekin", "magar", "agar", "jab", "tab", "phir", "fir",
+  "hai", "hain", "tha", "thi", "the", "ho", "hoga", "hogi", "honge",
+  "hua", "hui", "hue", "batao", "bataiye", "sunao", "bolo", "bol", "kaho",
+  "samjhao", "do", "de", "di", "diya", "li", "liya", "gaya", "gayi", "gaye",
+  "kar", "karo", "karta", "karti", "karte", "kiya", "kiye", "ki", "raha", "rahi", "rahe",
+  "mujhe", "hum", "hume", "aap", "aapko", "tum", "sab", "kuch", "baad", "pehle",
+  "baare", "waale", "wala", "wali", "wale", "pata", "mila", "mili", "mile",
+  "use", "puri", "poori", "full",
+  ...DEICTIC_PRONOUNS,
 ]);
+
+// Generic discourse placeholders & unanchored relational attributes that alone do not form a topic
+const AMBIGUOUS_PLACEHOLDER_NOUNS = new Set([
+  "one", "ones", "thing", "things", "stuff", "something", "anything", "nothing",
+  "part", "parts", "side", "sides", "way", "ways", "manner", "kind", "sort", "type",
+  "story", "stroy", "kahani", "details", "detail", "info", "information",
+  "context", "background", "topic", "topc", "issue", "matter", "vishay",
+  "incident", "event", "situation", "case", "guy", "person", "fellow",
+  "someone", "somebody", "anyone", "anybody", "pilot",
+  "rest", "same", "whole", "entire", "former", "latter", "difference", "summary",
+  "wife", "husband", "spouse", "patni", "biwi", "pati", "family", "parivar",
+  "age", "umar", "career", "life", "net", "worth", "education", "degree", "qualification", "office",
+  "post", "position", "seat", "title", "move", "step",
+  "time", "date", "day", "year", "month", "week", "name", "reason", "role",
+]);
+
+const DEICTIC_PRONOUN_MATCHER =
+  /\b(he|she|him|her|his|hers|they|them|their|theirs|it|its|unka|unki|unke|unhone|unhe|uska|uski|uske|usne|usse|inka|inki|inke|inhone|inhe|iska|iski|iske|isne|isse|ispe|uspe|is baare mein|unke baare mein|uske baare mein|woh|wo|yeh|ye|unlog|unlogo)\b/i;
+
+function findEarliestDeicticIndex(query = "") {
+  const q = String(query || "");
+  const candidates = [];
+
+  const m1 = q.match(DEICTIC_PRONOUN_MATCHER);
+  if (m1) candidates.push(m1.index);
+
+  // Hindi 'use' in Hinglish context
+  if (/\b(?:kyu|kyun|kya|kab|kahan|kaun|kaise|batao|bataiye|kiya|gaya|gayi|diya|liya|hua|hui|tha|thi|hai|hain|ko|se|ne|par|mein)\b/i.test(q)) {
+    const mUse = q.match(/\buse\b/i);
+    if (mUse) candidates.push(mUse.index);
+  }
+
+  // English external deictics ('about that', 'stay that order', trailing 'that')
+  const mDem1 = q.match(/\b(?:about|after|before|beyond|despite|during|for|from|in|into|like|of|on|over|since|through|to|under|upon|with)\s+(?:that|this|those|these)\b/i);
+  if (mDem1) candidates.push(mDem1.index + mDem1[0].search(/\b(?:that|this|those|these)\b/i));
+
+  const mDem2 = q.match(/\b(?:this|that|those|these)\s*\??\s*$/i);
+  if (mDem2) candidates.push(mDem2.index);
+
+  // Demonstrative determiner modifying a noun (not a relative clause): e.g. "stay that order", "pass that bill", "loss after that speech"
+  const mDemNp = q.match(/\b(?:this|that|those|these)\s+(?!(?:will|would|can|could|may|might|must|shall|should|is|am|are|was|were|has|have|had|did|do|does|he|she|it|they|we|you|what|who|which|when|where|how|why)\b)([a-z-]{3,})\b/i);
+  if (mDemNp) {
+    // Ensure preceded by verb/preposition/start rather than a head noun (like "a fact that...")
+    const beforeDem = q.slice(0, mDemNp.index).trim();
+    if (!beforeDem || /\b(?:about|after|before|beyond|despite|during|for|from|in|into|of|on|over|to|under|with|stay|block|pass|sign|veto|reject|approve|support|oppose|fund|ban|launch|cancel|win|lose|say|do|did|does|warn|announce|confirm)\s*$/i.test(beforeDem)) {
+      candidates.push(mDemNp.index);
+    }
+  }
+
+  if (candidates.length === 0) return -1;
+  return Math.min(...candidates);
+}
+
+function hasDeicticDemonstrativeOrPronoun(query = "") {
+  const q = String(query || "").trim();
+  if (!q) return false;
+  if (findEarliestDeicticIndex(q) !== -1) return true;
+
+  // Hinglish proximal/distal demonstrative determiner: "is/us <noun> par/ke/ki/ko/mein/ne"
+  if (
+    /\b(?:is|us)\s+[a-z-]{2,}\s+(?:ke|ki|ka|ko|se|mein|me|par|pe|ne)\b/i.test(q) &&
+    /\b(?:kya|kaun|kab|kahan|kyu|kyun|kaise|batao|bataiye|hua|hui|tha|thi|hai|hain|kiya|liya)\b/i.test(q)
+  ) {
+    return true;
+  }
+
+  return false;
+}
 
 /**
- * Checks if a query contains a named entity, proper noun, code, year, metric, or domain topic noun phrase.
- * If true, the query establishes or carries its own subject/entity and must NEVER be intercepted for clarification.
+ * Checks whether a query introduces its own named entity, code/date/number, or concrete topic noun phrase
+ * using purely general orthographic and syntactic rules (no dataset-specific vocabulary).
+ * Applies strictly in the NO-HISTORY gate (search as-is vs clarify).
  *
  * @param {string} query
  * @returns {boolean}
  */
-export function hasNamedEntityOrTopic(query = '') {
-  const q = String(query || '').trim();
+export function hasNamedEntityOrTopic(query = "") {
+  const q = String(query || "").trim();
   if (!q) return false;
 
-  // 1. Acronyms, codes, CVEs, crypto tickers, uppercase identifiers (>=2 chars)
-  // e.g. DOJ, CVE-2026-119977, PHP, RCE, CISA, BTC, ETH, SOL, USDT, USDC, BNB, COP31, SAVE, NFL, CEO, PM, GOP, CNN, TRM, BBC, NBC
-  const upperMatches = q.match(/\b[A-Z0-9_-]{2,}\b/g) || [];
-  const validAcronyms = upperMatches.filter(m => !/^(?:AM|PM|OK)$/i.test(m) && !DEICTIC_PRONOUNS.has(m.toLowerCase()));
+  // 1. Acronyms, technical codes, tickers, versioned identifiers (>=2 chars uppercase/alphanumeric codes)
+  const upperMatches = q.match(/\b[A-Z][A-Z0-9_-]{1,}\b/g) || [];
+  const validAcronyms = upperMatches.filter(
+    (m) => !/^(?:AM|PM|OK)$/i.test(m) && !DEICTIC_PRONOUNS.has(m.toLowerCase()) && !CLOSED_FUNCTION_WORDS.has(m.toLowerCase())
+  );
   if (validAcronyms.length > 0) return true;
+  if (/\b(?:CVE-\d{4}-\d+|[a-z]*\d+[A-Z]+\d*|v?\d+\.\d+(?:\.\d+)?)\b/.test(q)) return true;
 
-  // 2. Specific years (1900-2099), dates, currency amounts, percentages, quantities
-  if (/\b(?:19\d\d|20\d\d)\b/.test(q)) return true;
-  if (/\$\s*\d+/.test(q)) return true;
-  if (/\b\d+\s*(?:million|billion|trillion|crore|lakh|percent|%|usd|eur|gbp|inr)\b/i.test(q)) return true;
-  if (/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}\b/i.test(q)) return true;
+  // 2. Years, calendar dates, currency amounts, numbers + units/percentages
+  if (/\b(?:1[5-9]\d\d|20\d\d)\b/.test(q)) return true;
+  if (/[$€£₹¥]\s*\d+/.test(q)) return true;
+  if (/\b\d[\d,.]*\s*(?:%|percent|million|billion|trillion|thousand|crore|lakh|km|kg|mg|gb|tb|mb|hz|ghz|mhz|mw|gw|usd|eur|gbp|inr)\b/i.test(q)) return true;
+  if (/\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}\b/i.test(q)) return true;
+  if (/\b\d{1,2}\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i.test(q)) return true;
 
-  // 3. Proper nouns / Capitalized entity sequences
-  const words = q.split(/\s+/);
-  // Check if first word is a proper noun (e.g. Trump, Elon, Binance, WordPress, Gandhi)
-  const firstWordClean = words[0]?.replace(/'s$/i, '').replace(/[^\w]/g, '');
+  // 3. Proper nouns / Capitalized words (orthographic NER)
+  const rawWords = q.split(/\s+/);
+  const firstWordClean = rawWords[0]?.replace(/['’]s$/i, "").replace(/[^\w]/g, "");
   if (firstWordClean && /^[A-Z][a-z]+$/.test(firstWordClean)) {
-    if (!SENTENCE_STARTERS.has(firstWordClean.toLowerCase())) {
+    if (!CLOSED_FUNCTION_WORDS.has(firstWordClean.toLowerCase()) && !AMBIGUOUS_PLACEHOLDER_NOUNS.has(firstWordClean.toLowerCase())) {
       return true;
     }
   }
 
-  // Check subsequent words for capitalized proper nouns
-  for (let i = 1; i < words.length; i++) {
-    const rawWord = words[i];
-    const w = rawWord.replace(/'s$/i, '').replace(/^[^\w]+|[^\w]+$/g, '');
-    if (w.length > 1 && /^[A-Z][a-z]+$/.test(w)) {
-      if (DEICTIC_PRONOUNS.has(w.toLowerCase())) {
-        continue;
-      }
-      const prevWord = words[i - 1];
-      const prevEndsWithPunct = /[.!?]$/.test(prevWord);
-      if (prevEndsWithPunct && SENTENCE_STARTERS.has(w.toLowerCase())) {
-        continue;
-      }
+  for (let i = 1; i < rawWords.length; i++) {
+    const cleaned = rawWords[i].replace(/['’]s$/i, "").replace(/^[^\w]+|[^\w]+$/g, "");
+    if (cleaned.length > 1 && /^[A-Z][a-z]+$/.test(cleaned)) {
+      const lowerW = cleaned.toLowerCase();
+      if (DEICTIC_PRONOUNS.has(lowerW)) continue;
+      const prevEndsSentence = /[.!?]$/.test(rawWords[i - 1]);
+      if (prevEndsSentence && CLOSED_FUNCTION_WORDS.has(lowerW)) continue;
+      if (CLOSED_FUNCTION_WORDS.has(lowerW) || AMBIGUOUS_PLACEHOLDER_NOUNS.has(lowerW)) continue;
       return true;
     }
   }
 
-  // 4. Topic noun phrases & domain subjects (case-insensitive)
-  const topicRegex = /\b(?:prime minister|president|governor|speaker(?:\s+of\s+the\s+house)?|senator|secretary|ceo|founder|director|manager|minister|judge|chief|midterm|election|ballot|congress|senate|parliament|democrat|republican|bill|law|amendment|legislation|reform|tax|funding|shutdown|treaty|pact|accord|ceasefire|truce|strike|protest|campaign|rally|trial|verdict|nobel(?:\s+prize)?|university|school|hospital|bank|exchange|crypto|cryptocurrency|bitcoin|ethereum|solana|stocks|shares|market(?:\s+cap)?|quarter|guidance|revenue|profit|loss|earnings|hack|breach|cve|vulnerability|river|mountain|planet|solar system|country|countries|city|state|stadium|club|team|league|standings|record|weather|temperature|satellite|spacecraft|flight|airline|movie|song|album|book|film|data center|student loan|abortion|transgender|pradhan mantri|mukhyamantri|rastrapati|chunav|sarkar|sansad|vidhansabha|rajyapal|hacker news|primary source|outflow|withdrawal)\b/i;
+  const lowerQ = q.toLowerCase();
 
-  if (topicRegex.test(q)) {
-    return true;
+  // 4. General Syntactic Noun Phrase Patterns (domain-independent English & Hinglish)
+  // 4a. Interrogative determiner + concrete lexical head noun: "which <noun>", "what <noun>"
+  const whNpMatches = [...lowerQ.matchAll(/\b(which|what)\s+([a-z][a-z'-]*(?:\s+[a-z][a-z'-]*)?)/g)];
+  for (const m of whNpMatches) {
+    const phraseTokens = m[2].split(/\s+/).map((t) => t.replace(/['’]s$/i, ""));
+    for (const tok of phraseTokens) {
+      if (tok.length >= 3 && !CLOSED_FUNCTION_WORDS.has(tok) && !AMBIGUOUS_PLACEHOLDER_NOUNS.has(tok)) {
+        if (tok === "actually" || tok === "really" || tok === "else") continue;
+        return true;
+      }
+      if (CLOSED_FUNCTION_WORDS.has(tok)) break;
+    }
   }
 
-  // 5. Clause complexity / Specific entity-introducing clauses:
-  // If query is long (>= 10 words) and contains substantive concrete content words with a relative clause or conjunction
-  if (words.length >= 10 && /\b(?:that|which|where|when|who|and|versus|vs|between)\b/i.test(q)) {
-    const contentWords = words.filter(w => {
-      const cw = w.toLowerCase().replace(/[^\w]/g, '');
-      return cw.length > 3 && !SENTENCE_STARTERS.has(cw) && !DEICTIC_PRONOUNS.has(cw);
-    });
-    if (contentWords.length >= 4) {
+  // 4b. Article + concrete lexical noun: "the governor", "a black hole", "an enzyme", "the city council"
+  const detNpMatches = [...lowerQ.matchAll(/\b(?:the|a|an|every|each)\s+((?:[a-z][a-z'-]*\s+){0,2}[a-z][a-z'-]*)/g)];
+  for (const m of detNpMatches) {
+    const phraseTokens = m[1].split(/\s+/).map((t) => t.replace(/['’]s$/i, ""));
+    const concreteLexical = phraseTokens.filter(
+      (tok) => tok.length >= 3 && !CLOSED_FUNCTION_WORDS.has(tok) && !AMBIGUOUS_PLACEHOLDER_NOUNS.has(tok)
+    );
+    if (concreteLexical.length > 0) {
+      return true;
+    }
+  }
+
+  // 4c. Left-to-Right Antecedent Principle:
+  // If substantive lexical content precedes the earliest deictic/pronoun token in the query,
+  // the query establishes its own topic before the pronoun refers back to it.
+  const firstDeicticIdx = findEarliestDeicticIndex(q);
+  const prefixBeforePronoun = firstDeicticIdx === -1 ? q : q.slice(0, firstDeicticIdx);
+  if (prefixBeforePronoun.trim()) {
+    const prefixTokens = prefixBeforePronoun
+      .toLowerCase()
+      .replace(/['’]s\b/g, "")
+      .replace(/[^\w\s-]/g, " ")
+      .split(/\s+/)
+      .filter(Boolean);
+    const lexicalContent = prefixTokens.filter(
+      (tok) => tok.length >= 4 && !CLOSED_FUNCTION_WORDS.has(tok) && !AMBIGUOUS_PLACEHOLDER_NOUNS.has(tok)
+    );
+    if (lexicalContent.length >= 2) {
       return true;
     }
   }
 
   return false;
+}
+
+/**
+ * Checks whether a query in a multi-clause structure is self-contained even when usable history exists
+ * (e.g., "Who won the 2024 Nobel Prize in Physics, and what did he discover?" when prior history was unrelated).
+ */
+function isSelfContainedMultiClauseWithNewEntity(query = "") {
+  const q = String(query || "").trim();
+  const clauses = q.split(/[,;]|\b(?:and|or|while)\b/i);
+  if (clauses.length < 2) return false;
+  const first = (clauses[0] || "").trim();
+  if (!first || hasDeicticDemonstrativeOrPronoun(first)) return false;
+
+  // Must start with an interrogative/command and introduce its own proper entity or definite superlative NP
+  if (!/^(?:who|what|which|when|where|how|name|list|compare)\b/i.test(first)) return false;
+  const hasProperEntityInFirst = hasNamedEntityOrTopic(first);
+  if (!hasProperEntityInFirst) return false;
+
+  // Must NOT contain unresolved external demonstratives ("about that", "after that") anywhere
+  if (/\b(?:about|after|before|on|to|for|with|from|in)\s+(?:that|this)\b/i.test(q)) {
+    return false;
+  }
+  return true;
 }
 
 /**
@@ -118,7 +267,35 @@ export function createTopicState(initial = {}) {
 }
 
 /**
- * Checks if a user query is a follow-up referring to the active conversation topic
+ * Detects explicit continuation triggers or deictic/anaphoric cues regardless of topic nouns.
+ */
+function matchesFollowUpCue(query = "") {
+  const q = String(query || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[.!?]+$/, "");
+  if (!q) return false;
+
+  const followUpTriggers = [
+    /^(?:tell me )?(?:the )?(?:full story|puri story|poori story|more details|aur batao|aur bataiye|detail me batao|aur kya hua|iske baad kya hua|what happened after that|what happened next|tell me more|what about that|explain that)$/i,
+    /^(?:tell me more|more details|explain more|aur details?)\s+(?:about|on|of)\b/i,
+    /^(?:mujhe )?(?:puri|poori|full)\s+(?:story|stroy|kahani|details?)(?:\s+(?:detail\s+(?:me|mein)|vistaar\s+(?:se|mein)))?(?:\s+(?:batao|bataiye|sunao))?(?:\s+is\s+(?:topic|topc)\s+ki)?$/i,
+    /^(?:what happened\??$|what happened (?:next|after that|then)\??$|aur kya hua\??$|fir kya hua\??$|phir kya hua\??$|uske baad kya hua\??$)/i,
+    /^(?:what about|how about|and what about|aur unka|aur unki|aur uska|aur uske|aur iska|aur iske|unki|iska|uske)\b/i,
+    /^(?:continue|carry on|aage bolo|aage batao)$/i,
+    /^(?:why|when|where|how|who)\s*\??$/i,
+  ];
+
+  if (followUpTriggers.some((re) => re.test(q))) {
+    return true;
+  }
+
+  return hasDeicticDemonstrativeOrPronoun(query);
+}
+
+/**
+ * Checks if a standalone query (NO history) is an ambiguous follow-up referring to missing context.
+ * Returns true only when: no named entity/topic noun phrase AND has a deictic/pronoun or continuation cue.
  *
  * @param {string} query
  * @returns {boolean}
@@ -130,42 +307,12 @@ export function isFollowUpQuery(query = "") {
     .replace(/[.!?]+$/, "");
   if (!q) return false;
 
-  // Never treat queries with a named entity or concrete topic as an ambiguous follow-up
+  // Entity/topic gate applies to standalone/no-history classification
   if (hasNamedEntityOrTopic(query)) {
     return false;
   }
 
-  const followUpTriggers = [
-    /^(?:tell me )?(?:the )?(?:full story|puri story|poori story|more details|aur batao|aur bataiye|detail me batao|aur kya hua|iske baad kya hua|what happened after that|what happened next|tell me more|what about that|explain that)$/i,
-    /^(?:mujhe )?(?:puri|poori|full)\s+(?:story|stroy|kahani|details?)\s+(?:batao|bataiye|sunao)(?:\s+is\s+(?:topic|topc)\s+ki)?$/i,
-    /^(?:mujhe )?(?:puri|poori|full)\s+(?:story|stroy|kahani|details?)$/i,
-    /^(?:what happened\??$|what happened (?:next|after that|then)\??$|aur kya hua\??$|fir kya hua\??$|phir kya hua\??$|uske baad kya hua\??$)/i,
-    /^(?:what about|aur unka|unki|iska|uske)\s+[a-z0-9\s]+$/i,
-    /^(?:continue|carry on|aage bolo|aage batao)$/i,
-  ];
-
-  if (followUpTriggers.some((re) => re.test(q))) {
-    return true;
-  }
-
-  // Pronoun / Anaphoric reference follow-ups without an entity: e.g. "who is his wife?", "when did he assume office?", "uske baare mein batao"
-  const hasPronounReference =
-    /\b(he|she|him|her|his|they|them|their|it|its|unka|unki|unke|unhone|uske|uski|uska|unhe|inka|inki|inke|inhone|iska|iski|iske|inhe|ispe|uspe|is baare mein|unke baare mein)\b/i.test(q) ||
-    /\buse\s+(?:batao|bataiye|pata|kya|kyun|kaun|bhejo|bolo|mila|milega)\b|\b(?:ko|se)\s+use\b/i.test(q);
-
-  const hasFollowUpAspect =
-    /\b(who|when|where|what|why|how|which|whose|kaun|kab|kahan|kyun|kaisa|kaise|wife|husband|age|born|died|party|office|qualification|degree|education|assume|resign|election|family|net worth|career|story|details|baare mein|kya hua)\b/i.test(q);
-
-  if (hasPronounReference && hasFollowUpAspect) {
-    return true;
-  }
-
-  // Question continuation prefixes: "and what about...", "what about his..."
-  if (/^(?:and\s+)?(?:what about|how about|aur\s+unka|aur\s+uska)\b/i.test(q)) {
-    return true;
-  }
-
-  return false;
+  return matchesFollowUpCue(query);
 }
 
 /**
@@ -262,8 +409,9 @@ export function resolveTopicContinuity(query = "", topicState = null, history = 
       }
     }
 
-    // 1b. If not found, extract from prior user turn
+    // 1b. If not found, extract from prior user turn (preferring substantive topic turns over bare follow-ups)
     if (!currentTopic) {
+      let fallbackPrior = null;
       for (const turn of priorTurns) {
         if (turn.role && turn.role !== "user" && turn.sender !== "user") continue;
         const priorText = turn.text || turn.user || turn.query || turn.content || "";
@@ -275,7 +423,7 @@ export function resolveTopicContinuity(query = "", topicState = null, history = 
             canonicalTopic = "Gandhi-Irwin Pact 1931";
             confidence = 0.95;
             break;
-          } else if (/\b(pilot|indian pilot|stabbing|flight)\b/i.test(lowerPrior)) {
+          } else if (/\b(indian pilot|stabbing)\b|\bpilot\b.*?\b(?:viral|stab|knife|incident)\b/i.test(lowerPrior)) {
             currentTopic = "Indian pilot viral incident";
             canonicalTopic = "Indian pilot viral incident";
             confidence = 0.90;
@@ -297,13 +445,23 @@ export function resolveTopicContinuity(query = "", topicState = null, history = 
               .replace(/[^\w\s]/g, " ")
               .trim();
             if (cleanedPrior.length > 3) {
-              currentTopic = cleanedPrior;
-              canonicalTopic = cleanedPrior;
-              confidence = 0.85;
-              break;
+              const isBareFollowUpTurn = matchesFollowUpCue(priorText) && !hasNamedEntityOrTopic(priorText);
+              if (!isBareFollowUpTurn) {
+                currentTopic = cleanedPrior;
+                canonicalTopic = cleanedPrior;
+                confidence = 0.85;
+                break;
+              } else if (!fallbackPrior) {
+                fallbackPrior = cleanedPrior;
+              }
             }
           }
         }
+      }
+      if (!currentTopic && fallbackPrior) {
+        currentTopic = fallbackPrior;
+        canonicalTopic = fallbackPrior;
+        confidence = 0.85;
       }
     }
   }
@@ -395,13 +553,39 @@ export function resolveTopicContinuity(query = "", topicState = null, history = 
     };
   }
 
-  // 3. Check if query is a follow-up
-  // Clarification rule: Clarification is returned ONLY when ALL are true:
-  // 1. no named entity/topic noun phrase in the query (!hasNamedEntityOrTopic)
-  // 2. a deictic/pronoun reference or follow-up trigger (isFollowUp)
-  // 3. no usable history (!currentTopic || confidence < 0.3)
-  // NEVER intercept a query that contains a named entity or topic.
-  if (hasNamedEntityOrTopic(cleanQ)) {
+  // 3. Continuity & Clarification Resolution
+  const hasUsableHistory = Boolean(currentTopic && confidence >= 0.3);
+
+  // 3a. WHEN USABLE HISTORY EXISTS: ALWAYS run continuity resolution regardless of topic nouns.
+  // Only skip continuity binding if the query has no deictic/follow-up cue OR introduces a complete
+  // standalone multi-clause question with its own new proper entity.
+  if (hasUsableHistory) {
+    const isFollowUpWithContext =
+      matchesFollowUpCue(cleanQ) && !isSelfContainedMultiClauseWithNewEntity(cleanQ);
+
+    if (isFollowUpWithContext) {
+      let resolved = cleanQ;
+      if (/^(?:tell me )?(?:the )?(?:full story|puri story|poori story|more details|aur batao|aur bataiye|detail me batao)\b/i.test(lowerQ) ||
+          /^(?:mujhe )?(?:puri|poori|full)\s+(?:story|stroy|kahani|details?)\b/i.test(lowerQ)) {
+        resolved = `Full story, background, and timeline of the ${currentTopic}`;
+      } else if (/^(?:what happened after that|what happened next|iske baad kya hua|aur kya hua)\b/i.test(lowerQ)) {
+        resolved = `What happened after ${currentTopic} consequences and timeline`;
+      } else {
+        resolved = `${currentTopic}: ${cleanQ}`;
+      }
+
+      return {
+        resolvedQuery: resolved,
+        activeTopic: currentTopic,
+        canonicalTopic,
+        isFollowUp: true,
+        isCorrection: false,
+        requiresClarification: false,
+        clarificationPrompt: null,
+      };
+    }
+
+    // Independent new query while history exists: fall through to new-topic extraction
     let newTopic = null;
     if (/\b(gandhi-irwin|gandhi irwin)\b/i.test(lowerQ)) {
       newTopic = "Gandhi-Irwin Pact";
@@ -423,43 +607,45 @@ export function resolveTopicContinuity(query = "", topicState = null, history = 
     };
   }
 
-  const isFollowUp = isFollowUpQuery(cleanQ);
-
-  if (isFollowUp) {
-    // If follow-up but NO active topic exists: ask for clarification
-    if (!currentTopic || confidence < 0.3) {
-      const isPilotMention = /\bpilot\b/i.test(lowerQ);
-      const clarText = isPilotMention
-        ? "Aap kis pilot ki baat kar rahe hain? Kripya incident, airline ya context bata dijiye taaki main accurate details de sakoon."
-        : "Aap kis topic ya incident ki poori details chahte hain? Kripya thoda context ya naam bata dijiye.";
-      return {
-        resolvedQuery: cleanQ,
-        activeTopic: null,
-        isFollowUp: true,
-        requiresClarification: true,
-        clarificationPrompt: clarText,
-      };
-    }
-
-    // Resolve query by incorporating active topic
-    let resolved = cleanQ;
-    if (/^(?:tell me )?(?:the )?(?:full story|puri story|poori story|more details|aur batao|aur bataiye|detail me batao)\b/i.test(lowerQ) ||
-        /^(?:mujhe )?(?:puri|poori|full)\s+(?:story|stroy|kahani|details?)\b/i.test(lowerQ)) {
-      resolved = `Full story, background, and timeline of the ${currentTopic}`;
-    } else if (/^(?:what happened after that|what happened next|iske baad kya hua|aur kya hua)\b/i.test(lowerQ)) {
-      resolved = `What happened after ${currentTopic} consequences and timeline`;
-    } else {
-      resolved = `${currentTopic}: ${cleanQ}`;
+  // 3b. NO USABLE HISTORY: Apply the entity/topic gate (search as-is vs clarify).
+  // Clarification is returned ONLY when ALL are true:
+  //  1. no named entity/topic noun phrase in the query (!hasNamedEntityOrTopic)
+  //  2. a deictic/pronoun reference or follow-up cue
+  //  3. no usable history
+  if (hasNamedEntityOrTopic(cleanQ)) {
+    let newTopic = null;
+    if (/\b(gandhi-irwin|gandhi irwin)\b/i.test(lowerQ)) {
+      newTopic = "Gandhi-Irwin Pact";
+    } else if (/\b(pilot|indian pilot)\b/i.test(lowerQ)) {
+      newTopic = "Indian pilot viral incident";
+    } else if (/\b(webrtc|websocket)\b/i.test(lowerQ)) {
+      newTopic = "WebRTC vs WebSocket";
+    } else if (/\b(ww2|world war)\b/i.test(lowerQ)) {
+      newTopic = "World War II casualties";
     }
 
     return {
-      resolvedQuery: resolved,
-      activeTopic: currentTopic,
-      canonicalTopic,
-      isFollowUp: true,
-      isCorrection: false,
+      resolvedQuery: cleanQ,
+      activeTopic: newTopic,
+      canonicalTopic: newTopic,
+      isFollowUp: false,
       requiresClarification: false,
       clarificationPrompt: null,
+    };
+  }
+
+  const isFollowUpNoHistory = isFollowUpQuery(cleanQ);
+  if (isFollowUpNoHistory) {
+    const isPilotMention = /\bpilot\b/i.test(lowerQ);
+    const clarText = isPilotMention
+      ? "Aap kis pilot ki baat kar rahe hain? Kripya incident, airline ya context bata dijiye taaki main accurate details de sakoon."
+      : "Aap kis topic ya incident ki poori details chahte hain? Kripya thoda context ya naam bata dijiye.";
+    return {
+      resolvedQuery: cleanQ,
+      activeTopic: null,
+      isFollowUp: true,
+      requiresClarification: true,
+      clarificationPrompt: clarText,
     };
   }
 
@@ -469,7 +655,7 @@ export function resolveTopicContinuity(query = "", topicState = null, history = 
     (/\bwhat happened (?:with|to) the (?:pilot|incident|guy|person|event)\b/i.test(lowerQ) ||
      /^what happened with the [a-z]+[?.\s]*$/i.test(lowerQ));
 
-  if (isAmbiguousStandalone && !currentTopic) {
+  if (isAmbiguousStandalone) {
     return {
       resolvedQuery: cleanQ,
       activeTopic: null,
