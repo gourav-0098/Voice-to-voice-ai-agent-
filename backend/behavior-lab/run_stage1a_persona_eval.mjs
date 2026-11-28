@@ -82,7 +82,7 @@ const EVAL_PROMPTS = [
   { id: "P24", category: "hinglish_language", persona: "conversational", lang: "hinglish", query: "Mujhe aaj shaam ke liye koi acchi movie suggest karo.", mode: "FAST", effort: "LOW" },
 ];
 
-async function runSSEQuery(item) {
+async function runSSEQueryOnce(item) {
   const start = Date.now();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 45000);
@@ -158,6 +158,35 @@ async function runSSEQuery(item) {
   } finally {
     clearTimeout(timeout);
   }
+}
+
+async function runSSEQuery(item, maxRetries = 2) {
+  let attempt = 0;
+  let lastRes = null;
+  let lastClassification = null;
+
+  while (attempt <= maxRetries) {
+    lastRes = await runSSEQueryOnce(item);
+    lastClassification = classifyResponse(lastRes);
+
+    const isRetryableStatus = lastRes.status === 429 || lastRes.status >= 500;
+    const isRetryableFallback =
+      lastClassification.classification === RESPONSE_CLASSIFICATION.PROVIDER_FAILURE ||
+      lastClassification.classification === RESPONSE_CLASSIFICATION.NETWORK_FAILURE;
+
+    if (!isRetryableStatus && !isRetryableFallback) {
+      return { ...lastRes, retriesUsed: attempt };
+    }
+
+    if (attempt < maxRetries) {
+      const backoffMs = Math.min(15000, 2500 * Math.pow(2, attempt));
+      console.warn(`   ↻ [${item.id}] Retry ${attempt + 1}/${maxRetries} after ${backoffMs}ms (${lastClassification.classification}: ${lastClassification.reason || lastRes.status})`);
+      await new Promise((r) => setTimeout(r, backoffMs));
+    }
+    attempt++;
+  }
+
+  return { ...lastRes, retriesUsed: maxRetries };
 }
 
 export const RESPONSE_CLASSIFICATION = {
@@ -429,22 +458,31 @@ async function executeRun(runNumber = 1) {
     if (scriptReuse.hasLeakage) console.log(`   🚨 Scripted Phrase Reuse: "${scriptReuse.matches.join('", "')}"`);
 
     results.push({ ...item, ...res, classification, style, factual, scriptReuse });
-    await new Promise((r) => setTimeout(r, 400));
+    // Pace requests (1 in flight + 1500ms spacing) to avoid Groq TPM/RPM bursts
+    await new Promise((r) => setTimeout(r, 1500));
   }
 
   const totalPrompts = results.length;
   const transportOk = results.filter((r) => r.ok).length;
-  const successfulGenerations = results.filter((r) => r.classification.classification === RESPONSE_CLASSIFICATION.SUCCESS).length;
+  const successfulResults = results.filter((r) => r.classification.classification === RESPONSE_CLASSIFICATION.SUCCESS);
+  const successfulGenerations = successfulResults.length;
+  const isValidRun = successfulGenerations >= 22;
+
   const providerFailures = results.filter((r) => r.classification.classification === RESPONSE_CLASSIFICATION.PROVIDER_FAILURE).length;
   const networkFailures = results.filter((r) => r.classification.classification === RESPONSE_CLASSIFICATION.NETWORK_FAILURE).length;
   const emptyResponses = results.filter((r) => r.classification.classification === RESPONSE_CLASSIFICATION.EMPTY_RESPONSE).length;
   const malformedResponses = results.filter((r) => r.classification.classification === RESPONSE_CLASSIFICATION.MALFORMED_RESPONSE).length;
   const providerRefusals = results.filter((r) => r.classification.classification === RESPONSE_CLASSIFICATION.PROVIDER_REFUSAL).length;
 
-  const stylePassed = results.filter((r) => r.classification.classification === RESPONSE_CLASSIFICATION.SUCCESS && r.style.passed).length;
-  const factualItems = results.filter((r) => r.factual !== null);
-  const factualPassed = results.filter((r) => r.factual && r.factual.passed).length;
-  const scriptReuseCount = results.filter((r) => r.scriptReuse.hasLeakage).length;
+  const stylePassed = successfulResults.filter((r) => r.style.passed).length;
+  const factualItemsAll = results.filter((r) => r.factual !== null);
+  const factualItemsSuccessful = results.filter((r) => r.classification.classification === RESPONSE_CLASSIFICATION.SUCCESS && r.factual !== null);
+  const factualPassed = factualItemsSuccessful.filter((r) => r.factual.passed).length;
+  const scriptReuseCount = successfulResults.filter((r) => r.scriptReuse.hasLeakage).length;
+  const hinglishInEnglishCount = successfulResults.filter((r) => r.lang === "en" && r.style.issues.some((iss) => iss.startsWith("FORCED_HINGLISH_IN_ENGLISH"))).length;
+  const avgReplyLength = successfulGenerations > 0
+    ? Math.round(successfulResults.reduce((acc, r) => acc + (r.reply || "").length, 0) / successfulGenerations)
+    : 0;
 
   const latencies = results.map((r) => r.elapsedMs).filter((ms) => typeof ms === "number" && ms > 0);
   const avgLatencyMs = latencies.length ? Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length) : 0;
@@ -454,6 +492,8 @@ async function executeRun(runNumber = 1) {
   const summary = {
     run: runNumber,
     timestamp: new Date().toISOString(),
+    valid: isValidRun,
+    validityThreshold: "22/24",
     totalPrompts,
     transportOk,
     overallRequestSuccessRate: `${((transportOk / totalPrompts) * 100).toFixed(1)}%`,
@@ -464,33 +504,47 @@ async function executeRun(runNumber = 1) {
     providerRefusals,
     emptyResponses,
     malformedResponses,
-    stylePassed,
-    styleRateAmongSuccessful: successfulGenerations > 0 ? `${((stylePassed / successfulGenerations) * 100).toFixed(1)}%` : "0.0%",
-    styleRateTotal: `${((stylePassed / totalPrompts) * 100).toFixed(1)}%`,
-    factualTotal: factualItems.length,
-    factualPassed,
-    factualRate: factualItems.length ? `${((factualPassed / factualItems.length) * 100).toFixed(1)}%` : "N/A",
+    stylePassed: isValidRun ? stylePassed : null,
+    styleRateAmongSuccessful: isValidRun && successfulGenerations > 0 ? `${((stylePassed / successfulGenerations) * 100).toFixed(1)}%` : "INVALID",
+    styleRateTotal: isValidRun ? `${((stylePassed / totalPrompts) * 100).toFixed(1)}%` : "INVALID",
+    factualTotalAll: factualItemsAll.length,
+    factualTotalSuccessful: factualItemsSuccessful.length,
+    factualPassed: isValidRun ? factualPassed : null,
+    factualRateAmongSuccessful: isValidRun && factualItemsSuccessful.length > 0 ? `${((factualPassed / factualItemsSuccessful.length) * 100).toFixed(1)}%` : "INVALID",
+    factualRateTotal: isValidRun && factualItemsAll.length > 0 ? `${((factualPassed / factualItemsAll.length) * 100).toFixed(1)}%` : "INVALID",
+    avgReplyLength,
+    hinglishInEnglishCount,
     scriptReuseCount,
     avgLatencyMs,
     medianLatencyMs,
   };
 
+  if (!isValidRun) {
+    console.warn(`\n⚠️ [RUN ${runNumber} INVALID]: Only ${successfulGenerations}/24 prompts produced a valid model answer (minimum required: 22/24). Style/factual rates suppressed.`);
+  }
+
   return { summary, results };
 }
 
 async function main() {
-  const isDual = process.argv.includes("--dual") || true; // Dual run for rigorous scientific measurement
+  const isSingle = process.argv.includes("--single");
+  const isDual = !isSingle;
+  const cooldownArg = process.argv.find((a) => a.startsWith("--cooldown-ms="));
+  const cooldownMs = cooldownArg ? Math.max(0, parseInt(cooldownArg.split("=")[1], 10) || 0) : 10000;
+  const tagArg = process.argv.find((a) => a.startsWith("--tag="));
+  const tag = tagArg ? tagArg.split("=")[1].replace(/[^a-zA-Z0-9_-]/g, "") : "";
+
   console.log("================================================================================");
   console.log(`🧪 STAGE 1a PERSONA BEHAVIOR & SPOKEN STYLE EVALUATION (${isDual ? "DUAL-RUN 2x24" : "SINGLE RUN 24"})`);
-  console.log(`Target: ${SSE_URL}`);
+  console.log(`Target: ${SSE_URL}${tag ? ` | Tag: ${tag}` : ""}`);
   console.log("================================================================================\n");
 
   const run1 = await executeRun(1);
 
   let run2 = null;
   if (isDual) {
-    console.log("\n⏳ Cooling down for 10 seconds before Run 2...");
-    await new Promise((r) => setTimeout(r, 10000));
+    console.log(`\n⏳ Cooling down for ${Math.round(cooldownMs / 1000)} seconds before Run 2...`);
+    await new Promise((r) => setTimeout(r, cooldownMs));
     run2 = await executeRun(2);
   }
 
@@ -499,30 +553,13 @@ async function main() {
   console.log("RUN 1 SUMMARY:", JSON.stringify(run1.summary, null, 2));
   if (run2) {
     console.log("RUN 2 SUMMARY:", JSON.stringify(run2.summary, null, 2));
-
-    const meanSuccessful = (run1.summary.successfulGenerations + run2.summary.successfulGenerations) / 2;
-    const spreadSuccessful = Math.abs(run1.summary.successfulGenerations - run2.summary.successfulGenerations);
-    const meanStyle = (run1.summary.stylePassed + run2.summary.stylePassed) / 2;
-    const spreadStyle = Math.abs(run1.summary.stylePassed - run2.summary.stylePassed);
-    const meanFactual = (run1.summary.factualPassed + run2.summary.factualPassed) / 2;
-    const spreadFactual = Math.abs(run1.summary.factualPassed - run2.summary.factualPassed);
-
-    console.log("\n📊 DUAL-RUN AGGREGATE (MEAN ± SPREAD):");
-    console.log(`- Model Generations: ${meanSuccessful.toFixed(1)} ± ${(spreadSuccessful / 2).toFixed(1)} / 24 (${((meanSuccessful / 24) * 100).toFixed(1)}%)`);
-    console.log(`- Style Passes:      ${meanStyle.toFixed(1)} ± ${(spreadStyle / 2).toFixed(1)} / 24 (${((meanStyle / 24) * 100).toFixed(1)}% total)`);
-    if (meanSuccessful > 0) {
-      console.log(`- Style Pass Rate:   ${((meanStyle / meanSuccessful) * 100).toFixed(1)}% among successful model generations`);
-    }
-    console.log(`- Factual Passes:    ${meanFactual.toFixed(1)} ± ${(spreadFactual / 2).toFixed(1)} / 4 (${((meanFactual / 4) * 100).toFixed(1)}%)`);
-    console.log(`- Script Leakage:    Run 1: ${run1.summary.scriptReuseCount}, Run 2: ${run2.summary.scriptReuseCount}`);
-    console.log(`- Latency (Avg):     Run 1: ${run1.summary.avgLatencyMs}ms, Run 2: ${run2.summary.avgLatencyMs}ms`);
-    console.log(`- Latency (Median):  Run 1: ${run1.summary.medianLatencyMs}ms, Run 2: ${run2.summary.medianLatencyMs}ms`);
   }
   console.log("================================================================================");
 
   const reportDir = path.join(__dirname, "reports");
   if (!fs.existsSync(reportDir)) fs.mkdirSync(reportDir, { recursive: true });
-  const outPath = path.join(reportDir, `stage1a_persona_eval_${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
+  const suffix = tag ? `_${tag}` : "";
+  const outPath = path.join(reportDir, `stage1a_persona_eval${suffix}_${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
   fs.writeFileSync(outPath, JSON.stringify({ run1, run2 }, null, 2));
   console.log(`Saved report to: ${outPath}`);
 }

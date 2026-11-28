@@ -42,6 +42,7 @@ Thumbs.db
 
 # Scraper runtime status
 backend/data/scraper_status.json
+backend/behavior-lab/runs/
 desktop.ini
 
 # IDE & Editor caches
