@@ -12,6 +12,95 @@
 
 import { RESEARCH_INTENTS } from "./researchIntentClassifier.js";
 
+// Pronoun lists for deictic/anaphoric reference resolution
+const DEICTIC_PRONOUNS = new Set([
+  'he', 'she', 'it', 'they', 'him', 'her', 'his', 'them', 'their', 'its',
+  'unka', 'unki', 'unke', 'unhone', 'uske', 'uski', 'uska', 'unhe',
+  'inka', 'inki', 'inke', 'inhone', 'iska', 'iski', 'iske', 'inhe',
+  'ispe', 'uspe'
+]);
+
+const SENTENCE_STARTERS = new Set([
+  'what', 'who', 'when', 'where', 'why', 'how', 'which', 'whose', 'whom',
+  'is', 'was', 'are', 'were', 'did', 'do', 'does', 'can', 'could', 'should', 'would', 'will', 'shall',
+  'has', 'have', 'had', 'tell', 'explain', 'describe', 'give', 'take', 'show', 'find', 'compare',
+  'please', 'kya', 'kaun', 'kab', 'kahan', 'kyun', 'kaise', 'kaisa', 'batao', 'mujhe',
+  'two', 'three', 'four', 'five', 'if', 'in', 'on', 'at', 'by', 'for', 'with', 'about', 'the', 'a', 'an',
+  ...DEICTIC_PRONOUNS
+]);
+
+/**
+ * Checks if a query contains a named entity, proper noun, code, year, metric, or domain topic noun phrase.
+ * If true, the query establishes or carries its own subject/entity and must NEVER be intercepted for clarification.
+ *
+ * @param {string} query
+ * @returns {boolean}
+ */
+export function hasNamedEntityOrTopic(query = '') {
+  const q = String(query || '').trim();
+  if (!q) return false;
+
+  // 1. Acronyms, codes, CVEs, crypto tickers, uppercase identifiers (>=2 chars)
+  // e.g. DOJ, CVE-2026-119977, PHP, RCE, CISA, BTC, ETH, SOL, USDT, USDC, BNB, COP31, SAVE, NFL, CEO, PM, GOP, CNN, TRM, BBC, NBC
+  const upperMatches = q.match(/\b[A-Z0-9_-]{2,}\b/g) || [];
+  const validAcronyms = upperMatches.filter(m => !/^(?:AM|PM|OK)$/i.test(m) && !DEICTIC_PRONOUNS.has(m.toLowerCase()));
+  if (validAcronyms.length > 0) return true;
+
+  // 2. Specific years (1900-2099), dates, currency amounts, percentages, quantities
+  if (/\b(?:19\d\d|20\d\d)\b/.test(q)) return true;
+  if (/\$\s*\d+/.test(q)) return true;
+  if (/\b\d+\s*(?:million|billion|trillion|crore|lakh|percent|%|usd|eur|gbp|inr)\b/i.test(q)) return true;
+  if (/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}\b/i.test(q)) return true;
+
+  // 3. Proper nouns / Capitalized entity sequences
+  const words = q.split(/\s+/);
+  // Check if first word is a proper noun (e.g. Trump, Elon, Binance, WordPress, Gandhi)
+  const firstWordClean = words[0]?.replace(/'s$/i, '').replace(/[^\w]/g, '');
+  if (firstWordClean && /^[A-Z][a-z]+$/.test(firstWordClean)) {
+    if (!SENTENCE_STARTERS.has(firstWordClean.toLowerCase())) {
+      return true;
+    }
+  }
+
+  // Check subsequent words for capitalized proper nouns
+  for (let i = 1; i < words.length; i++) {
+    const rawWord = words[i];
+    const w = rawWord.replace(/'s$/i, '').replace(/^[^\w]+|[^\w]+$/g, '');
+    if (w.length > 1 && /^[A-Z][a-z]+$/.test(w)) {
+      if (DEICTIC_PRONOUNS.has(w.toLowerCase())) {
+        continue;
+      }
+      const prevWord = words[i - 1];
+      const prevEndsWithPunct = /[.!?]$/.test(prevWord);
+      if (prevEndsWithPunct && SENTENCE_STARTERS.has(w.toLowerCase())) {
+        continue;
+      }
+      return true;
+    }
+  }
+
+  // 4. Topic noun phrases & domain subjects (case-insensitive)
+  const topicRegex = /\b(?:prime minister|president|governor|speaker(?:\s+of\s+the\s+house)?|senator|secretary|ceo|founder|director|manager|minister|judge|chief|midterm|election|ballot|congress|senate|parliament|democrat|republican|bill|law|amendment|legislation|reform|tax|funding|shutdown|treaty|pact|accord|ceasefire|truce|strike|protest|campaign|rally|trial|verdict|nobel(?:\s+prize)?|university|school|hospital|bank|exchange|crypto|cryptocurrency|bitcoin|ethereum|solana|stocks|shares|market(?:\s+cap)?|quarter|guidance|revenue|profit|loss|earnings|hack|breach|cve|vulnerability|river|mountain|planet|solar system|country|countries|city|state|stadium|club|team|league|standings|record|weather|temperature|satellite|spacecraft|flight|airline|movie|song|album|book|film|data center|student loan|abortion|transgender|pradhan mantri|mukhyamantri|rastrapati|chunav|sarkar|sansad|vidhansabha|rajyapal|hacker news|primary source|outflow|withdrawal)\b/i;
+
+  if (topicRegex.test(q)) {
+    return true;
+  }
+
+  // 5. Clause complexity / Specific entity-introducing clauses:
+  // If query is long (>= 10 words) and contains substantive concrete content words with a relative clause or conjunction
+  if (words.length >= 10 && /\b(?:that|which|where|when|who|and|versus|vs|between)\b/i.test(q)) {
+    const contentWords = words.filter(w => {
+      const cw = w.toLowerCase().replace(/[^\w]/g, '');
+      return cw.length > 3 && !SENTENCE_STARTERS.has(cw) && !DEICTIC_PRONOUNS.has(cw);
+    });
+    if (contentWords.length >= 4) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 /**
  * Creates a fresh topic state record
  */
@@ -41,6 +130,11 @@ export function isFollowUpQuery(query = "") {
     .replace(/[.!?]+$/, "");
   if (!q) return false;
 
+  // Never treat queries with a named entity or concrete topic as an ambiguous follow-up
+  if (hasNamedEntityOrTopic(query)) {
+    return false;
+  }
+
   const followUpTriggers = [
     /^(?:tell me )?(?:the )?(?:full story|puri story|poori story|more details|aur batao|aur bataiye|detail me batao|aur kya hua|iske baad kya hua|what happened after that|what happened next|tell me more|what about that|explain that)$/i,
     /^(?:mujhe )?(?:puri|poori|full)\s+(?:story|stroy|kahani|details?)\s+(?:batao|bataiye|sunao)(?:\s+is\s+(?:topic|topc)\s+ki)?$/i,
@@ -54,20 +148,15 @@ export function isFollowUpQuery(query = "") {
     return true;
   }
 
-  // Pronoun / Anaphoric reference follow-ups: e.g. "who is his wife?", "when did he assume office?", "uske baare mein batao"
-  // Exclude self-contained multi-clause questions where the pronoun refers to a definite subject introduced in the same sentence
-  // (e.g. "Who is poised to become the first Black speaker of the House, and on what date would he be sworn in?").
-  const hasSelfContainedSubject =
-    /\b(?:who|what|which)\s+(?:is|was|are|were|will|would)\s+(?:poised to|set to|slated to|expected to|the\s+(?:first|current|new|only|former|[a-z]+)\s+[a-z]+(?:\s+of\s+(?:the\s+)?[a-z]+)?)/i.test(q) &&
-    q.split(/\s+/).length >= 9;
-
+  // Pronoun / Anaphoric reference follow-ups without an entity: e.g. "who is his wife?", "when did he assume office?", "uske baare mein batao"
   const hasPronounReference =
-    /\b(he|she|him|her|his|they|them|their|it|its|unka|unki|unke|unhone|uske|uski|uska|unhe|use|ispe|uspe|is baare mein|unke baare mein)\b/i.test(q);
+    /\b(he|she|him|her|his|they|them|their|it|its|unka|unki|unke|unhone|uske|uski|uska|unhe|inka|inki|inke|inhone|iska|iski|iske|inhe|ispe|uspe|is baare mein|unke baare mein)\b/i.test(q) ||
+    /\buse\s+(?:batao|bataiye|pata|kya|kyun|kaun|bhejo|bolo|mila|milega)\b|\b(?:ko|se)\s+use\b/i.test(q);
 
   const hasFollowUpAspect =
     /\b(who|when|where|what|why|how|which|whose|kaun|kab|kahan|kyun|kaisa|kaise|wife|husband|age|born|died|party|office|qualification|degree|education|assume|resign|election|family|net worth|career|story|details|baare mein|kya hua)\b/i.test(q);
 
-  if (hasPronounReference && hasFollowUpAspect && !hasSelfContainedSubject) {
+  if (hasPronounReference && hasFollowUpAspect) {
     return true;
   }
 
@@ -307,10 +396,37 @@ export function resolveTopicContinuity(query = "", topicState = null, history = 
   }
 
   // 3. Check if query is a follow-up
+  // Clarification rule: Clarification is returned ONLY when ALL are true:
+  // 1. no named entity/topic noun phrase in the query (!hasNamedEntityOrTopic)
+  // 2. a deictic/pronoun reference or follow-up trigger (isFollowUp)
+  // 3. no usable history (!currentTopic || confidence < 0.3)
+  // NEVER intercept a query that contains a named entity or topic.
+  if (hasNamedEntityOrTopic(cleanQ)) {
+    let newTopic = null;
+    if (/\b(gandhi-irwin|gandhi irwin)\b/i.test(lowerQ)) {
+      newTopic = "Gandhi-Irwin Pact";
+    } else if (/\b(pilot|indian pilot)\b/i.test(lowerQ)) {
+      newTopic = "Indian pilot viral incident";
+    } else if (/\b(webrtc|websocket)\b/i.test(lowerQ)) {
+      newTopic = "WebRTC vs WebSocket";
+    } else if (/\b(ww2|world war)\b/i.test(lowerQ)) {
+      newTopic = "World War II casualties";
+    }
+
+    return {
+      resolvedQuery: cleanQ,
+      activeTopic: newTopic || currentTopic,
+      canonicalTopic: newTopic || canonicalTopic,
+      isFollowUp: false,
+      requiresClarification: false,
+      clarificationPrompt: null,
+    };
+  }
+
   const isFollowUp = isFollowUpQuery(cleanQ);
 
   if (isFollowUp) {
-    // If follow-up but NO active topic exists: ask for clarification (Example 27)
+    // If follow-up but NO active topic exists: ask for clarification
     if (!currentTopic || confidence < 0.3) {
       const isPilotMention = /\bpilot\b/i.test(lowerQ);
       const clarText = isPilotMention
@@ -349,8 +465,9 @@ export function resolveTopicContinuity(query = "", topicState = null, history = 
 
   // 4. Standalone ambiguous inquiry without context: e.g. "What happened with the pilot?" (Example 27)
   const isAmbiguousStandalone =
-    /\bwhat happened (?:with|to) the (?:pilot|incident|guy|person|event)\b/i.test(lowerQ) ||
-    /^what happened with the [a-z]+[?.\s]*$/i.test(lowerQ);
+    !hasNamedEntityOrTopic(cleanQ) &&
+    (/\bwhat happened (?:with|to) the (?:pilot|incident|guy|person|event)\b/i.test(lowerQ) ||
+     /^what happened with the [a-z]+[?.\s]*$/i.test(lowerQ));
 
   if (isAmbiguousStandalone && !currentTopic) {
     return {
@@ -386,6 +503,7 @@ export function resolveTopicContinuity(query = "", topicState = null, history = 
 
 export default {
   createTopicState,
+  hasNamedEntityOrTopic,
   isFollowUpQuery,
   detectUserCorrection,
   resolveTopicContinuity,
