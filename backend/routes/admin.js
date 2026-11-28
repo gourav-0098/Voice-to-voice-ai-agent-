@@ -3,6 +3,11 @@ import User from "../models/User.js";
 import { verifyToken } from "../middleware/auth.js";
 import { adminOnly } from "../middleware/adminOnly.js";
 import { QdrantClient } from "@qdrant/js-client-rest";
+import {
+  getMemoryHealthStatus,
+  checkQdrantStartupHealth,
+  sanitizeMemoryErrorReason,
+} from "../services/memoryService.js";
 import dotenv from "dotenv";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -34,6 +39,65 @@ try {
   }
 } catch (_) {}
 
+/**
+ * Resolve Qdrant collection metrics and health status for admin stats without
+ * reporting false "connected" state on errors.
+ */
+export async function resolveQdrantAdminStats({
+  client = qdrantClient,
+  collectionName = "first_cluster",
+  getHealthStatus = getMemoryHealthStatus,
+  checkStartupHealth = checkQdrantStartupHealth,
+} = {}) {
+  let memoryHealth = getHealthStatus();
+  if (!client) {
+    return {
+      qdrantPoints: 0,
+      qdrantStatus: memoryHealth.status === "ok" ? "ok" : (memoryHealth.status === "unknown" ? "offline" : memoryHealth.status),
+      memoryHealth,
+    };
+  }
+
+  try {
+    const info = await client.getCollection(collectionName);
+    const refreshedHealth = memoryHealth.status === "ok"
+      ? memoryHealth
+      : { status: "ok", checkedAt: new Date().toISOString(), reason: null };
+    return {
+      qdrantPoints: info?.points_count || 0,
+      qdrantStatus: info?.status || "green",
+      memoryHealth: refreshedHealth,
+    };
+  } catch (err) {
+    const safeReason = sanitizeMemoryErrorReason(err);
+    let updatedHealth = getHealthStatus();
+    if (updatedHealth.status !== "unreachable") {
+      if (typeof client.getCollections === "function") {
+        updatedHealth = await checkStartupHealth({
+          client: {
+            getCollections: async () => {
+              throw err;
+            },
+          },
+          timeoutMs: 1000,
+          logger: { log: () => {}, warn: () => {} },
+        });
+      } else {
+        updatedHealth = {
+          status: "unreachable",
+          checkedAt: new Date().toISOString(),
+          reason: safeReason,
+        };
+      }
+    }
+    return {
+      qdrantPoints: 0,
+      qdrantStatus: updatedHealth.status === "ok" ? "ok" : (updatedHealth.status || "unreachable"),
+      memoryHealth: updatedHealth.reason ? updatedHealth : { ...updatedHealth, reason: safeReason },
+    };
+  }
+}
+
 // =========================================================
 // GET /api/admin/stats - Platform Metrics & Overview
 // =========================================================
@@ -57,18 +121,7 @@ router.get("/stats", async (req, res) => {
       callsThisHour += calls.filter((c) => c > oneHourAgo).length;
     }
 
-    // Get Qdrant stats
-    let qdrantPoints = 0;
-    let qdrantStatus = "offline";
-    if (qdrantClient) {
-      try {
-        const info = await qdrantClient.getCollection("first_cluster");
-        qdrantPoints = info.points_count || 0;
-        qdrantStatus = info.status || "green";
-      } catch (err) {
-        qdrantStatus = "connected";
-      }
-    }
+    const qdrantTelemetry = await resolveQdrantAdminStats();
 
     return res.json({
       status: "success",
@@ -77,8 +130,10 @@ router.get("/stats", async (req, res) => {
         callsToday,
         callsThisHour,
         allTimeCalls,
-        qdrantPoints,
-        qdrantStatus,
+        qdrantPoints: qdrantTelemetry.qdrantPoints,
+        qdrantStatus: qdrantTelemetry.qdrantStatus,
+        qdrantReason: qdrantTelemetry.memoryHealth?.reason || null,
+        memoryHealth: qdrantTelemetry.memoryHealth,
         qdrantCollection: "first_cluster",
         activeAdmins: allUsers.filter((u) => u.role === "admin").length,
       },
