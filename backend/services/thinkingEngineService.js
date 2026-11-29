@@ -16,6 +16,20 @@
 
 import { geminiKeyManager } from "./geminiKeyManager.js";
 import { groqKeyManager, createGroqHttpError } from "./groqKeyManager.js";
+import {
+  NON_STREAMING_TIMEOUT_MIN_MS,
+  NON_STREAMING_TIMEOUT_MAX_MS,
+  PROVIDER_CIRCUIT_BREAKER_MS,
+  CIRCUIT_FAILURE_WINDOW_MS,
+  CIRCUIT_FAILURE_THRESHOLD,
+  providerCircuitBreakers,
+  providerFailureHistory,
+  resolveNonStreamingTimeoutMs,
+  isProviderCircuitOpen,
+  tripProviderCircuitBreaker,
+  recordProviderFailure,
+  resetAllProviderBreakers,
+} from "./providerResilience.js";
 import { toolExecutor } from "../tools/toolExecutor.js";
 import { toolRegistry } from "../tools/toolRegistry.js";
 import { ToolRouter } from "../tools/toolRouter.js";
@@ -57,44 +71,28 @@ export const STABLE_GEMINI_FALLBACKS = [
   process.env.CHATLY_GEMINI_FALLBACK_3 || "gemini-flash-latest",
 ];
 
-export const PROVIDER_CIRCUIT_BREAKER_MS = 60_000;
-export const ATTEMPT_TIMEOUT_MIN_MS = 15_000;
-export const ATTEMPT_TIMEOUT_MAX_MS = 20_000;
+export {
+  PROVIDER_CIRCUIT_BREAKER_MS,
+  CIRCUIT_FAILURE_WINDOW_MS,
+  CIRCUIT_FAILURE_THRESHOLD,
+  providerCircuitBreakers,
+  providerFailureHistory,
+  isProviderCircuitOpen,
+  tripProviderCircuitBreaker,
+  recordProviderFailure,
+};
+
+export const ATTEMPT_TIMEOUT_MIN_MS = NON_STREAMING_TIMEOUT_MIN_MS;
+export const ATTEMPT_TIMEOUT_MAX_MS = NON_STREAMING_TIMEOUT_MAX_MS;
 
 export const groqModelCooldowns = new Map();
-export const providerCircuitBreakers = new Map(); // provider ("gemini" | "groq") -> { blockedUntil, reason, model, trippedAt }
 
 export function resolveCognitiveAttemptTimeoutMs({ maxTokens = 1200, timeoutMs = null } = {}) {
-  if (typeof timeoutMs === "number" && Number.isFinite(timeoutMs) && timeoutMs > 0) {
-    return timeoutMs;
-  }
-  return Math.max(
-    ATTEMPT_TIMEOUT_MIN_MS,
-    Math.min(ATTEMPT_TIMEOUT_MAX_MS, Math.ceil((maxTokens || 1200) * 15))
-  );
-}
-
-export function isProviderCircuitOpen(provider, now = Date.now()) {
-  const entry = providerCircuitBreakers.get(provider);
-  if (!entry) return false;
-  if (now >= entry.blockedUntil) {
-    providerCircuitBreakers.delete(provider);
-    return false;
-  }
-  return true;
-}
-
-export function tripProviderCircuitBreaker(
-  provider,
-  { reason = "429_OR_TIMEOUT", model = null, durationMs = PROVIDER_CIRCUIT_BREAKER_MS, now = Date.now() } = {}
-) {
-  const blockedUntil = now + durationMs;
-  providerCircuitBreakers.set(provider, { blockedUntil, reason, model, trippedAt: now });
-  console.warn(`⚡ [CIRCUIT BREAKER] Skipping provider "${provider}" for ${Math.round(durationMs / 1000)}s after ${reason}${model ? ` (${model})` : ""}.`);
+  return resolveNonStreamingTimeoutMs({ maxTokens, timeoutMs });
 }
 
 export function resetProviderCircuitBreakers() {
-  providerCircuitBreakers.clear();
+  resetAllProviderBreakers();
   groqModelCooldowns.clear();
 }
 
@@ -373,8 +371,10 @@ export async function callCognitiveModel({
     } catch (err) {
       if (timedOut && !signal?.aborted) {
         groqModelCooldowns.set(modelId, Date.now() + circuitBreakerMs);
-        tripProviderCircuitBreaker("groq", { reason: "timeout", model: modelId, durationMs: circuitBreakerMs });
-        throw new Error(`Groq ${modelId} request timed out after ${attemptTimeoutMs}ms`);
+        const timeoutErr = new Error(`Groq ${modelId} request timed out after ${attemptTimeoutMs}ms`);
+        timeoutErr.isAttemptTimeout = true;
+        timeoutErr.modelId = modelId;
+        throw timeoutErr;
       }
       if (isUpstreamAbortError(err, signal)) {
         const abortErr = new Error("OPERATION_ABORTED");
@@ -402,15 +402,26 @@ export async function callCognitiveModel({
       } catch (err) {
         if (isUpstreamAbortError(err, signal)) throw err;
         lastGroqErr = err;
-        // Skip extra Groq attempts immediately if provider circuit breaker just opened
+        // On a timeout on this call, immediately break out to next provider rather than stacking another Groq wait
+        if (err?.isAttemptTimeout) break;
         if (isProviderCircuitOpen("groq")) break;
         if (modelIds.length > 1) {
           console.warn(`[THINKING ENGINE] Groq ${modelId} failed (${String(err?.message || "").slice(0, 100)}). Advancing failover...`);
         }
       }
     }
-    if (lastGroqErr && isRateLimitError(lastGroqErr)) {
-      tripProviderCircuitBreaker("groq", { reason: "429", durationMs: circuitBreakerMs });
+    if (lastGroqErr) {
+      if (lastGroqErr.isAttemptTimeout || isAttemptTimeoutError(lastGroqErr, signal)) {
+        recordProviderFailure("groq", {
+          reason: "timeout",
+          model: lastGroqErr.modelId || null,
+          durationMs: circuitBreakerMs,
+        });
+      } else if (isRateLimitError(lastGroqErr)) {
+        recordProviderFailure("groq", { reason: "429", durationMs: circuitBreakerMs });
+      } else if (lastGroqErr?.status >= 500 || lastGroqErr?.status === 401 || lastGroqErr?.status === 403) {
+        recordProviderFailure("groq", { reason: `http_${lastGroqErr.status}`, durationMs: circuitBreakerMs });
+      }
     }
     throw lastGroqErr || new Error("Groq models failed");
   };
@@ -548,9 +559,11 @@ export async function callCognitiveModel({
     } catch (err) {
       if (!isUpstreamAbortError(err, signal)) {
         if (isAttemptTimeoutError(err, signal)) {
-          tripProviderCircuitBreaker("gemini", { reason: "timeout", durationMs: circuitBreakerMs });
+          recordProviderFailure("gemini", { reason: "timeout", durationMs: circuitBreakerMs });
         } else if (isRateLimitError(err)) {
-          tripProviderCircuitBreaker("gemini", { reason: "429", durationMs: circuitBreakerMs });
+          recordProviderFailure("gemini", { reason: "429", durationMs: circuitBreakerMs });
+        } else if (isFastFailoverError(err)) {
+          recordProviderFailure("gemini", { reason: `http_${err?.status || "503"}`, durationMs: circuitBreakerMs });
         }
       }
       throw err;
@@ -570,7 +583,7 @@ export async function callCognitiveModel({
       } catch (e2) {
         throwIfUpstreamAborted(e2, signal);
         console.warn(`[THINKING ENGINE] Gemini failed after Groq reasoning, trying backup Groq reasoner:`, e2.message);
-        return await tryGroqModel(COGNITIVE_MODELS.BACKUP_REASONER);
+        return await tryGroqModels([COGNITIVE_MODELS.BACKUP_REASONER]);
       }
     }
   }

@@ -1,8 +1,13 @@
 /**
- * Item 1: Failover Latency, Per-Attempt Timeouts (15-20s), and 60s Provider Circuit Breaker Tests
+ * Failover, Streaming Timeouts (TTFT + Inter-Chunk Stall), and 2-in-30s Circuit Breaker Tests
  * backend/tests/item1_failover_circuit_breaker.test.mjs
  *
- * Tests strictly offline using mocked Gemini/Groq transports (slow hang, 429, 503, upstream abort).
+ * Strictly offline using mocked transports to test:
+ * 1. Non-streaming generous caps (25s-35s) vs streaming TTFT (8-10s) and chunk stall (5s) timeouts.
+ * 2. Circuit breaker stays CLOSED after 1 failure and opens ONLY after 2 failures within 30s,
+ *    logging provider, reason, and duration.
+ * 3. Protections apply across thinkingEngineService.js, aiService.js, and streamingVoiceService.js.
+ * 4. Timeouts NEVER trigger GROQ_API_KEY2 failover; they fall through to the next provider.
  */
 
 import assert from "node:assert/strict";
@@ -10,6 +15,8 @@ import {
   callCognitiveModel,
   COGNITIVE_MODELS,
   PROVIDER_CIRCUIT_BREAKER_MS,
+  CIRCUIT_FAILURE_WINDOW_MS,
+  CIRCUIT_FAILURE_THRESHOLD,
   ATTEMPT_TIMEOUT_MIN_MS,
   ATTEMPT_TIMEOUT_MAX_MS,
   providerCircuitBreakers,
@@ -18,7 +25,18 @@ import {
   isProviderCircuitOpen,
   resetProviderCircuitBreakers,
 } from "../services/thinkingEngineService.js";
+import {
+  STREAM_TTFT_MIN_MS,
+  STREAM_TTFT_MAX_MS,
+  STREAM_TTFT_TIMEOUT_MS,
+  STREAM_CHUNK_STALL_TIMEOUT_MS,
+  CIRCUIT_FAILURE_WINDOW_MS as RESILIENCE_WINDOW_MS,
+  recordProviderFailure,
+} from "../services/providerResilience.js";
+import { generateAIResponse } from "../services/aiService.js";
+import { streamVoiceResponse } from "../services/streamingVoiceService.js";
 import { geminiKeyManager } from "../services/geminiKeyManager.js";
+import { groqKeyManager } from "../services/groqKeyManager.js";
 
 let total = 0;
 let passed = 0;
@@ -26,7 +44,11 @@ let failed = 0;
 
 async function test(name, fn) {
   total++;
+  const origK1 = process.env.GROQ_API_KEY;
+  const origK2 = process.env.GROQ_API_KEY2;
   try {
+    resetProviderCircuitBreakers();
+    groqKeyManager.resetKeyHealth();
     await fn();
     passed++;
     console.log(`  ✅ PASS: ${name}`);
@@ -34,45 +56,57 @@ async function test(name, fn) {
     failed++;
     console.error(`  ❌ FAIL: ${name}\n     ${err.stack || err.message}`);
     process.exitCode = 1;
+  } finally {
+    resetProviderCircuitBreakers();
+    groqKeyManager.resetKeyHealth();
+    if (origK1 !== undefined) process.env.GROQ_API_KEY = origK1;
+    else delete process.env.GROQ_API_KEY;
+    if (origK2 !== undefined) process.env.GROQ_API_KEY2 = origK2;
+    else delete process.env.GROQ_API_KEY2;
   }
 }
 
 console.log("================================================================================");
-console.log("🧪 RUNNING ITEM 1 FAILOVER LATENCY & 60s CIRCUIT BREAKER UNIT TEST SUITE");
+console.log("🧪 RUNNING STREAMING TIMEOUTS, CIRCUIT BREAKER & FAILOVER UNIT TEST SUITE");
 console.log("================================================================================\n");
 
-await test("1. Per-attempt timeouts for planning and synthesis strictly stay within 15s-20s", () => {
-  assert.equal(ATTEMPT_TIMEOUT_MIN_MS, 15_000);
-  assert.equal(ATTEMPT_TIMEOUT_MAX_MS, 20_000);
+await test("1. Timeout policies: streaming uses 8-10s TTFT + 5s stall; non-streaming keeps generous 25s-35s cap", () => {
+  assert.ok(STREAM_TTFT_TIMEOUT_MS >= STREAM_TTFT_MIN_MS && STREAM_TTFT_TIMEOUT_MS <= STREAM_TTFT_MAX_MS);
+  assert.equal(STREAM_TTFT_MIN_MS, 8_000);
+  assert.equal(STREAM_TTFT_MAX_MS, 10_000);
+  assert.equal(STREAM_CHUNK_STALL_TIMEOUT_MS, 5_000);
+  assert.equal(CIRCUIT_FAILURE_THRESHOLD, 2);
+  assert.equal(CIRCUIT_FAILURE_WINDOW_MS, 30_000);
   assert.equal(PROVIDER_CIRCUIT_BREAKER_MS, 60_000);
+  assert.equal(ATTEMPT_TIMEOUT_MIN_MS, 25_000);
+  assert.equal(ATTEMPT_TIMEOUT_MAX_MS, 35_000);
 
-  const voiceSynthTimeout = resolveCognitiveAttemptTimeoutMs({ maxTokens: 350 });
+  const voiceTimeout = resolveCognitiveAttemptTimeoutMs({ maxTokens: 350 });
   const planningTimeout = resolveCognitiveAttemptTimeoutMs({ maxTokens: 1200 });
-  const researchSynthTimeout = resolveCognitiveAttemptTimeoutMs({ maxTokens: 3500 });
-  const longFormSynthTimeout = resolveCognitiveAttemptTimeoutMs({ maxTokens: 5000 });
+  const synthesisTimeout = resolveCognitiveAttemptTimeoutMs({ maxTokens: 3500 });
 
-  for (const [label, val] of [
-    ["voice synthesis", voiceSynthTimeout],
-    ["planning", planningTimeout],
-    ["research synthesis", researchSynthTimeout],
-    ["long-form synthesis", longFormSynthTimeout],
-  ]) {
-    assert.ok(val >= 15_000 && val <= 20_000, `${label} timeout ${val}ms must be within 15000..20000ms`);
-  }
+  assert.equal(voiceTimeout, 25_000);
+  assert.equal(planningTimeout, 25_000);
+  assert.equal(synthesisTimeout, 35_000);
 });
 
-await test("2. Slow Gemini provider times out quickly, aborts request, fails over to Groq, and opens 60s circuit breaker", async () => {
+await test("2. Single-failure case keeps breaker CLOSED; 2nd failure within 30s opens 60s breaker with structured log", async () => {
   const origExecute = geminiKeyManager.executeWithFailover;
   const origFetch = global.fetch;
-  const origGroqKey = process.env.GROQ_API_KEY;
-  resetProviderCircuitBreakers();
+  const origWarn = console.warn;
+  const warnLogs = [];
+  console.warn = (...args) => {
+    warnLogs.push(args.join(" "));
+    origWarn(...args);
+  };
 
   let geminiAttempts = 0;
   let geminiSignalAborted = false;
   let groqAttempts = 0;
 
   try {
-    process.env.GROQ_API_KEY = "mock_groq_key";
+    process.env.GROQ_API_KEY = "mock_groq_key_1";
+    delete process.env.GROQ_API_KEY2;
 
     geminiKeyManager.executeWithFailover = async (op) => {
       const mockClient = {
@@ -98,210 +132,259 @@ await test("2. Slow Gemini provider times out quickly, aborts request, fails ove
         groqAttempts++;
         return {
           ok: true,
-          json: async () => ({ choices: [{ message: { content: "Groq fast synthesis rescue." } }] }),
+          json: async () => ({ choices: [{ message: { content: "Groq rescued after Gemini timeout." } }] }),
         };
       }
       return origFetch(url, opts);
     };
 
-    // Call 1: Gemini stalls past attempt timeout -> fast failover to Groq & trips 60s Gemini breaker
-    const t0 = performance.now();
-    const res1 = await callCognitiveModel({
+    // Failure #1: Gemini stalls past attempt timeout -> falls over to Groq, breaker STAYS CLOSED
+    const r1 = await callCognitiveModel({
       systemPrompt: "Synthesize.",
-      messages: [{ role: "user", content: "C002 check" }],
+      messages: [{ role: "user", content: "Turn 1" }],
       tier: "FAST",
-      maxTokens: 3500,
-      timeoutMs: 60,
-      circuitBreakerMs: 60_000,
+      timeoutMs: 50,
     });
-    const elapsed1 = performance.now() - t0;
-
-    assert.equal(res1.provider, "groq");
-    assert.equal(res1.model, COGNITIVE_MODELS.FAST_REASONER);
+    assert.equal(r1.provider, "groq");
     assert.equal(geminiAttempts, 1);
-    assert.equal(geminiSignalAborted, true, "Per-attempt timeout must abort underlying Gemini request");
-    assert.equal(groqAttempts, 1);
-    assert.ok(elapsed1 < 1000, `Expected fast failover (<1000ms for 60ms timeout), got ${elapsed1}ms`);
-    assert.equal(isProviderCircuitOpen("gemini"), true, "Gemini 60s circuit breaker must be open");
+    assert.equal(geminiSignalAborted, true);
+    assert.equal(isProviderCircuitOpen("gemini"), false, "Single failure must NOT open circuit breaker");
 
-    // Call 2 immediately after: skips Gemini completely in <5ms, routes straight to Groq
-    const t1 = performance.now();
-    const res2 = await callCognitiveModel({
+    // Failure #2 within 30s: Gemini stalls again -> breaker OPENS for 60s with provider/reason/duration log
+    const r2 = await callCognitiveModel({
       systemPrompt: "Synthesize.",
-      messages: [{ role: "user", content: "C003 check" }],
+      messages: [{ role: "user", content: "Turn 2" }],
       tier: "FAST",
-      maxTokens: 3500,
-      timeoutMs: 60,
-      circuitBreakerMs: 60_000,
+      timeoutMs: 50,
     });
-    const elapsed2 = performance.now() - t1;
+    assert.equal(r2.provider, "groq");
+    assert.equal(geminiAttempts, 2);
+    assert.equal(isProviderCircuitOpen("gemini"), true, "2nd failure within 30s MUST open circuit breaker");
+    const tripLog = warnLogs.find((l) => l.includes("[CIRCUIT BREAKER TRIP]"));
+    assert.ok(tripLog && tripLog.includes("provider=gemini") && tripLog.includes("reason=timeout") && tripLog.includes("duration=60000ms"), `Expected structured trip log, got: ${tripLog}`);
 
-    assert.equal(res2.provider, "groq");
-    assert.equal(geminiAttempts, 1, "Circuit breaker MUST skip Gemini (0 extra attempts)");
-    assert.equal(groqAttempts, 2);
-    assert.ok(elapsed2 < 200, `Circuit-broken call should skip immediately (<200ms), got ${elapsed2}ms`);
+    // Call #3: skips Gemini immediately (0 extra Gemini calls)
+    const r3 = await callCognitiveModel({
+      systemPrompt: "Synthesize.",
+      messages: [{ role: "user", content: "Turn 3" }],
+      tier: "FAST",
+      timeoutMs: 50,
+    });
+    assert.equal(r3.provider, "groq");
+    assert.equal(geminiAttempts, 2, "Open circuit breaker must skip Gemini completely");
+    assert.equal(groqAttempts, 3);
 
-    // Verify 60s expiry cleans up after blockedUntil
-    const breakerEntry = providerCircuitBreakers.get("gemini");
-    assert.ok(breakerEntry && breakerEntry.blockedUntil - breakerEntry.trippedAt === 60_000);
-    assert.equal(isProviderCircuitOpen("gemini", breakerEntry.blockedUntil + 1), false);
-  } finally {
+    // Failures >30s apart stay CLOSED
     resetProviderCircuitBreakers();
+    const t0 = 1_000_000;
+    const f1 = recordProviderFailure("gemini", { reason: "timeout", now: t0 });
+    const f2 = recordProviderFailure("gemini", { reason: "timeout", now: t0 + RESILIENCE_WINDOW_MS + 100 });
+    assert.equal(f1.tripped, false);
+    assert.equal(f2.tripped, false, "Failures spaced >30s apart must NOT trip breaker");
+    assert.equal(isProviderCircuitOpen("gemini", t0 + RESILIENCE_WINDOW_MS + 101), false);
+  } finally {
+    console.warn = origWarn;
     geminiKeyManager.executeWithFailover = origExecute;
     global.fetch = origFetch;
-    if (origGroqKey !== undefined) process.env.GROQ_API_KEY = origGroqKey;
-    else delete process.env.GROQ_API_KEY;
   }
 });
 
-await test("3. Mocked Gemini 429 fails over to Groq and opens 60s Gemini circuit breaker", async () => {
+await test("3. Streaming slow-first-token timeout (TTFT): aborts stream, does NOT call Key #2, falls through to Gemini, trips only on 2nd failure", async () => {
   const origExecute = geminiKeyManager.executeWithFailover;
   const origFetch = global.fetch;
-  const origGroqKey = process.env.GROQ_API_KEY;
-  resetProviderCircuitBreakers();
 
+  const seenGroqKeys = [];
   let geminiCalls = 0;
 
   try {
-    process.env.GROQ_API_KEY = "mock_groq_key";
+    process.env.GROQ_API_KEY = "gsk_stream_key_1";
+    process.env.GROQ_API_KEY2 = "gsk_stream_key_2";
+
     geminiKeyManager.executeWithFailover = async () => {
       geminiCalls++;
-      const err = new Error("429 RESOURCE_EXHAUSTED quota exceeded");
-      err.status = 429;
-      throw err;
-    };
-    global.fetch = async (url) => {
-      if (url.includes("api.groq.com")) {
-        return {
-          ok: true,
-          json: async () => ({ choices: [{ message: { content: "Groq rescue after 429." } }] }),
-        };
-      }
-      return origFetch(url);
+      return { reply: "Gemini rescued slow-first-token stream.", model: "gemini-2.5-flash" };
     };
 
-    const r1 = await callCognitiveModel({
-      systemPrompt: "Test",
-      messages: [{ role: "user", content: "Turn 1" }],
-      tier: "FAST",
-    });
-    assert.equal(r1.provider, "groq");
-    assert.equal(geminiCalls, 1);
-    assert.equal(isProviderCircuitOpen("gemini"), true);
-
-    const r2 = await callCognitiveModel({
-      systemPrompt: "Test",
-      messages: [{ role: "user", content: "Turn 2" }],
-      tier: "FAST",
-    });
-    assert.equal(r2.provider, "groq");
-    assert.equal(geminiCalls, 1, "Second turn within 60s must skip Gemini after 429");
-  } finally {
-    resetProviderCircuitBreakers();
-    geminiKeyManager.executeWithFailover = origExecute;
-    global.fetch = origFetch;
-    if (origGroqKey !== undefined) process.env.GROQ_API_KEY = origGroqKey;
-    else delete process.env.GROQ_API_KEY;
-  }
-});
-
-await test("4. Mocked Gemini 503 fails over fast to Groq on first error without multi-key stall or 60s lockout", async () => {
-  const origExecute = geminiKeyManager.executeWithFailover;
-  const origFetch = global.fetch;
-  const origGroqKey = process.env.GROQ_API_KEY;
-  resetProviderCircuitBreakers();
-
-  let modelAttemptCount = 0;
-
-  try {
-    process.env.GROQ_API_KEY = "mock_groq_key";
-    geminiKeyManager.executeWithFailover = async (op) => {
-      const mockClient = {
-        models: {
-          generateContent: async () => {
-            modelAttemptCount++;
-            const err = new Error('{"error":{"code":503,"status":"UNAVAILABLE"}}');
-            err.status = 503;
-            throw err;
-          },
+    // Mock Groq returning headers immediately then stalling before any token chunk arrives
+    const neverStream = () => ({
+      ok: true,
+      body: new ReadableStream({
+        start() {
+          // Intentionally never enqueue tokens so TTFT fires
         },
-      };
-      return await op(mockClient, "mock_gemini_key_1");
-    };
-
-    global.fetch = async (url) => {
-      if (url.includes("api.groq.com")) {
-        return {
-          ok: true,
-          json: async () => ({ choices: [{ message: { content: "Groq fast failover on 503." } }] }),
-        };
-      }
-      return origFetch(url);
-    };
-
-    const res = await callCognitiveModel({
-      systemPrompt: "Test",
-      messages: [{ role: "user", content: "503 check" }],
-      tier: "FAST",
+      }),
     });
-    assert.equal(res.provider, "groq");
-    assert.equal(modelAttemptCount, 1, "503 must fail fast on first Gemini attempt without looping fallback models");
-    assert.equal(isProviderCircuitOpen("gemini"), false, "Transient 503 should not trip 60s timeout/429 circuit breaker");
-  } finally {
-    resetProviderCircuitBreakers();
-    geminiKeyManager.executeWithFailover = origExecute;
-    global.fetch = origFetch;
-    if (origGroqKey !== undefined) process.env.GROQ_API_KEY = origGroqKey;
-    else delete process.env.GROQ_API_KEY;
-  }
-});
 
-await test("5. Mocked Groq 429 & slow timeout fail over to next Groq model / Gemini and trip 60s cooldown/breaker", async () => {
-  const origExecute = geminiKeyManager.executeWithFailover;
-  const origFetch = global.fetch;
-  const origGroqKey = process.env.GROQ_API_KEY;
-  resetProviderCircuitBreakers();
-
-  let groqFetchCount = 0;
-  let geminiFetchCount = 0;
-
-  try {
-    process.env.GROQ_API_KEY = "mock_groq_key";
-    geminiKeyManager.executeWithFailover = async () => {
-      geminiFetchCount++;
-      return { reply: "Gemini rescue reply.", model: "gemini-2.5-flash", provider: "gemini" };
-    };
-
-    // First test: 27B returns 429 -> falls back immediately to 20B (succeeds!), cools down 27B for 60s
     global.fetch = async (url, opts) => {
       if (url.includes("api.groq.com")) {
-        groqFetchCount++;
-        const model = JSON.parse(opts.body).model;
-        if (model === COGNITIVE_MODELS.FAST_REASONER) {
-          return { ok: false, status: 429, text: async () => "rate_limit_exceeded ITPM 7000" };
-        }
-        return { ok: true, json: async () => ({ choices: [{ message: { content: "20B backup succeeded." } }] }) };
+        seenGroqKeys.push(opts.headers.Authorization.replace("Bearer ", ""));
+        return neverStream();
       }
       return origFetch(url, opts);
     };
 
-    const resModelFallback = await callCognitiveModel({
-      systemPrompt: "Test",
-      messages: [{ role: "user", content: "Test 27B 429" }],
-      tier: "FAST_REASONER",
+    // Attempt 1 (TTFT fires at 70ms): falls over to Gemini, Key #2 NOT touched, breaker STILL closed
+    const s1 = await streamVoiceResponse({
+      prompt: "First slow TTFT stream",
+      forceGroq: true,
+      skipAudio: true,
+      ttftTimeoutMs: 70,
+      chunkStallTimeoutMs: 50,
     });
-    assert.equal(resModelFallback.provider, "groq");
-    assert.equal(resModelFallback.model, COGNITIVE_MODELS.BACKUP_REASONER);
-    assert.ok((groqModelCooldowns.get(COGNITIVE_MODELS.FAST_REASONER) || 0) > Date.now() + 45_000, "Groq model cooldown must be ~60s");
+    assert.equal(s1.provider, "gemini");
+    assert.equal(s1.fullText, "Gemini rescued slow-first-token stream.");
+    assert.deepEqual(seenGroqKeys, ["gsk_stream_key_1"], "TTFT timeout MUST NOT trigger Key #2 failover");
+    assert.equal(isProviderCircuitOpen("groq"), false, "Single TTFT failure keeps Groq breaker closed");
+    assert.equal(geminiCalls, 1);
 
-    // Second test: Groq hangs -> timeout at 60ms -> fast failover to Gemini + opens 60s Groq breaker
+    // Attempt 2 within 30s -> opens Groq breaker (2/2)
+    const s2 = await streamVoiceResponse({
+      prompt: "Second slow TTFT stream",
+      forceGroq: true,
+      skipAudio: true,
+      ttftTimeoutMs: 70,
+      chunkStallTimeoutMs: 50,
+    });
+    assert.equal(s2.provider, "gemini");
+    assert.deepEqual(seenGroqKeys, ["gsk_stream_key_1", "gsk_stream_key_1"]);
+    assert.equal(isProviderCircuitOpen("groq"), true, "2nd TTFT failure in 30s must open Groq breaker");
+
+    // Attempt 3 skips Groq completely via open circuit breaker
+    const s3 = await streamVoiceResponse({
+      prompt: "Circuit open stream",
+      forceGroq: true,
+      skipAudio: true,
+      ttftTimeoutMs: 70,
+      chunkStallTimeoutMs: 50,
+    });
+    assert.equal(s3.provider, "gemini");
+    assert.equal(seenGroqKeys.length, 2, "Open breaker must skip Groq streaming completely");
+    assert.equal(geminiCalls, 3);
+  } finally {
+    geminiKeyManager.executeWithFailover = origExecute;
+    global.fetch = origFetch;
+  }
+});
+
+await test("4. Streaming stall-mid-stream (5s inter-chunk) & long healthy streaming (> TTFT cap in total)", async () => {
+  const origExecute = geminiKeyManager.executeWithFailover;
+  const origFetch = global.fetch;
+  const encoder = new TextEncoder();
+
+  const seenGroqKeys = [];
+  let geminiCalls = 0;
+
+  try {
+    process.env.GROQ_API_KEY = "gsk_stall_1";
+    process.env.GROQ_API_KEY2 = "gsk_stall_2";
+
+    geminiKeyManager.executeWithFailover = async () => {
+      geminiCalls++;
+      return { reply: "Gemini completed stalled mid-stream response.", model: "gemini-2.5-flash" };
+    };
+
+    // Part A: First token arrives fast (15ms < 90ms TTFT), then stream stalls >60ms inter-chunk cap -> falls over to Gemini, ZERO Key #2
+    global.fetch = async (url, opts) => {
+      if (url.includes("api.groq.com")) {
+        seenGroqKeys.push(opts.headers.Authorization.replace("Bearer ", ""));
+        return {
+          ok: true,
+          body: new ReadableStream({
+            start(controller) {
+              setTimeout(() => {
+                try {
+                  controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"Partial start "}}]}\n\n'));
+                } catch {}
+              }, 15);
+              // Then hang silently past 60ms chunkStallTimeoutMs
+            },
+          }),
+        };
+      }
+      return origFetch(url, opts);
+    };
+
+    const stalledRes = await streamVoiceResponse({
+      prompt: "Tell me a story",
+      forceGroq: true,
+      skipAudio: true,
+      ttftTimeoutMs: 90,
+      chunkStallTimeoutMs: 60,
+    });
+    assert.equal(stalledRes.provider, "gemini");
+    assert.equal(stalledRes.fullText, "Gemini completed stalled mid-stream response.");
+    assert.deepEqual(seenGroqKeys, ["gsk_stall_1"], "Mid-stream stall MUST NOT trigger Key #2 failover");
+    assert.equal(isProviderCircuitOpen("groq"), false, "Single stall keeps breaker closed");
+    assert.equal(geminiCalls, 1);
+
+    // Part B: Active multi-chunk stream lasts 160ms total (> 90ms TTFT!), with each chunk spaced 35ms apart (< 60ms stall limit) -> completes cleanly!
     resetProviderCircuitBreakers();
-    groqFetchCount = 0;
-    geminiFetchCount = 0;
+    global.fetch = async (url) => {
+      if (url.includes("api.groq.com")) {
+        return {
+          ok: true,
+          body: new ReadableStream({
+            start(controller) {
+              const chunks = [
+                { delay: 20, text: "First part, " },
+                { delay: 55, text: "second part, " },
+                { delay: 90, text: "third part, " },
+                { delay: 125, text: "final part." },
+              ];
+              for (const c of chunks) {
+                setTimeout(() => {
+                  try {
+                    controller.enqueue(encoder.encode(`data: {"choices":[{"delta":{"content":${JSON.stringify(c.text)}}}]}\n\n`));
+                  } catch {}
+                }, c.delay);
+              }
+              setTimeout(() => {
+                try {
+                  controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+                  controller.close();
+                } catch {}
+              }, 155);
+            },
+          }),
+        };
+      }
+      return origFetch(url);
+    };
+
+    const healthyLongStream = await streamVoiceResponse({
+      prompt: "Long healthy stream",
+      forceGroq: true,
+      skipAudio: true,
+      ttftTimeoutMs: 90,
+      chunkStallTimeoutMs: 60,
+    });
+    assert.equal(healthyLongStream.provider, "groq");
+    assert.equal(healthyLongStream.fullText, "First part, second part, third part, final part.");
+  } finally {
+    geminiKeyManager.executeWithFailover = origExecute;
+    global.fetch = origFetch;
+  }
+});
+
+await test("5. aiService.js voice calls share non-streaming timeout, no-Key2 timeout rule, and 2-failure breaker", async () => {
+  const origExecute = geminiKeyManager.executeWithFailover;
+  const origFetch = global.fetch;
+
+  const groqKeysUsed = [];
+  let geminiCalls = 0;
+
+  try {
+    process.env.GROQ_API_KEY = "gsk_voice_cb_1";
+    process.env.GROQ_API_KEY2 = "gsk_voice_cb_2";
+
+    geminiKeyManager.executeWithFailover = async () => {
+      geminiCalls++;
+      return { reply: "Gemini rescued timed-out Groq voice call.", model: "gemini-flash-latest" };
+    };
 
     global.fetch = async (url, opts) => {
       if (url.includes("api.groq.com")) {
-        groqFetchCount++;
+        groqKeysUsed.push(opts.headers.Authorization.replace("Bearer ", ""));
         return await new Promise((_, reject) => {
           opts?.signal?.addEventListener("abort", () => {
             const e = new Error("Aborted");
@@ -313,42 +396,40 @@ await test("5. Mocked Groq 429 & slow timeout fail over to next Groq model / Gem
       return origFetch(url, opts);
     };
 
-    const resSlowGroq = await callCognitiveModel({
-      systemPrompt: "Planning prompt",
-      messages: [{ role: "user", content: "Plan query" }],
-      tier: "REASONING",
-      timeoutMs: 60,
-      circuitBreakerMs: 60_000,
+    // Call 1 (forceGroq=true) hangs -> timeout -> NO Key #2 retry, failure 1/2 recorded
+    const v1 = await generateAIResponse({
+      prompt: "Voice turn 1",
+      forceGroq: true,
+      timeoutMs: 50,
     });
-    assert.equal(resSlowGroq.provider, "gemini");
-    assert.equal(groqFetchCount, 1, "Slow Groq timeout should immediately fail over without retrying extra Groq models");
-    assert.equal(geminiFetchCount, 1);
-    assert.equal(isProviderCircuitOpen("groq"), true, "Slow Groq timeout must open 60s Groq circuit breaker");
+    assert.equal(v1.provider, "fallback");
+    assert.deepEqual(groqKeysUsed, ["gsk_voice_cb_1"], "Voice timeout MUST NOT fail over to Key #2");
+    assert.equal(isProviderCircuitOpen("groq"), false);
 
-    // Third call in REASONING tier skips Groq completely while breaker is open
-    const resCircuitSkip = await callCognitiveModel({
-      systemPrompt: "Planning prompt",
-      messages: [{ role: "user", content: "Plan query 2" }],
-      tier: "REASONING",
-      timeoutMs: 60,
-      circuitBreakerMs: 60_000,
+    // Call 2 within 30s -> trips Groq breaker (2/2)
+    await generateAIResponse({
+      prompt: "Voice turn 2",
+      forceGroq: true,
+      timeoutMs: 50,
     });
-    assert.equal(resCircuitSkip.provider, "gemini");
-    assert.equal(groqFetchCount, 1, "Groq circuit breaker must skip Groq for subsequent call");
-    assert.equal(geminiFetchCount, 2);
+    assert.equal(isProviderCircuitOpen("groq"), true, "2nd voice timeout within 30s must trip Groq breaker");
+
+    // Call 3 skips Groq instantly without hitting fetch
+    await generateAIResponse({
+      prompt: "Voice turn 3",
+      forceGroq: true,
+      timeoutMs: 50,
+    });
+    assert.equal(groqKeysUsed.length, 2, "Open breaker in aiService.js must skip Groq immediately");
+    assert.equal(geminiCalls, 0);
   } finally {
-    resetProviderCircuitBreakers();
     geminiKeyManager.executeWithFailover = origExecute;
     global.fetch = origFetch;
-    if (origGroqKey !== undefined) process.env.GROQ_API_KEY = origGroqKey;
-    else delete process.env.GROQ_API_KEY;
   }
 });
 
-await test("6. Upstream AbortSignal (planner/client abort) exits immediately without tripping circuit breaker", async () => {
+await test("6. Upstream AbortSignal cancellation exits immediately without opening circuit breaker", async () => {
   const origExecute = geminiKeyManager.executeWithFailover;
-  resetProviderCircuitBreakers();
-
   const upstream = new AbortController();
   let calls = 0;
 
@@ -360,7 +441,7 @@ await test("6. Upstream AbortSignal (planner/client abort) exits immediately wit
             calls++;
             return await new Promise((_, reject) => {
               config?.abortSignal?.addEventListener("abort", () => {
-                const e = new Error("ABORTED");
+                const e = new Error("Client disconnected");
                 e.name = "AbortError";
                 reject(e);
               }, { once: true });
@@ -368,31 +449,30 @@ await test("6. Upstream AbortSignal (planner/client abort) exits immediately wit
           },
         },
       };
-      return await op(mockClient, "k1");
+      return await op(mockClient, "mock_key");
     };
 
-    setTimeout(() => upstream.abort(), 35);
+    setTimeout(() => upstream.abort(), 30);
+
     await assert.rejects(
-      async () => {
-        await callCognitiveModel({
-          systemPrompt: "Plan",
-          messages: [{ role: "user", content: "Query" }],
+      () =>
+        callCognitiveModel({
+          systemPrompt: "Test",
+          messages: [{ role: "user", content: "Abort test" }],
           tier: "FAST",
           signal: upstream.signal,
-          timeoutMs: 15_000,
-        });
-      },
-      (err) => err.name === "AbortError" || err.message === "OPERATION_ABORTED"
+          timeoutMs: 2000,
+        }),
+      (err) => err?.name === "AbortError" || err?.message === "OPERATION_ABORTED"
     );
 
     assert.equal(calls, 1);
-    assert.equal(isProviderCircuitOpen("gemini"), false, "Upstream cancellation must NOT trip 60s provider circuit breaker");
+    assert.equal(isProviderCircuitOpen("gemini"), false);
   } finally {
-    resetProviderCircuitBreakers();
     geminiKeyManager.executeWithFailover = origExecute;
   }
 });
 
 console.log("\n================================================================================");
-console.log(`📊 ITEM 1 FAILOVER & CIRCUIT BREAKER SUMMARY: ${passed}/${total} PASSED (${failed} FAILED)`);
+console.log(`📊 FOLLOW-UP 1 STREAMING & BREAKER SUMMARY: ${passed}/${total} PASSED (${failed} FAILED)`);
 console.log("================================================================================");

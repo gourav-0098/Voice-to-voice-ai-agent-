@@ -7,6 +7,12 @@ import aiService, { DEFAULT_SYSTEM_INSTRUCTION, trimToLastCompleteSentence } fro
 import { geminiKeyManager } from "./geminiKeyManager.js";
 import { groqKeyManager, createGroqHttpError } from "./groqKeyManager.js";
 import { systemSettingsService } from "./systemSettingsService.js";
+import {
+  resolveStreamingTimeouts,
+  isProviderCircuitOpen,
+  recordProviderFailure,
+  readWithDeadline,
+} from "./providerResilience.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(__dirname, "../.env") });
@@ -186,10 +192,17 @@ export async function streamVoiceResponse({
   maxTokens = 220,
   temperature = 0.8,
   skipAudio = false,
+  ttftTimeoutMs: customTtftTimeoutMs = null,
+  chunkStallTimeoutMs: customChunkStallTimeoutMs = null,
+  circuitBreakerMs: customCircuitBreakerMs = null,
   onTokenDelta,
   onAudioChunk,
   onSentenceComplete,
 }) {
+  const { ttftTimeoutMs, chunkStallTimeoutMs } = resolveStreamingTimeouts({
+    ttftTimeoutMs: customTtftTimeoutMs,
+    chunkStallTimeoutMs: customChunkStallTimeoutMs,
+  });
   const t0 = Date.now();
   let firstTokenTime = null;
   let firstAudioTime = null;
@@ -264,6 +277,17 @@ export async function streamVoiceResponse({
 
   const streamWithGroq = async () => {
     if (!groqKeyManager.hasConfiguredKey()) return false;
+    if (isProviderCircuitOpen("groq")) {
+      console.warn("⚡ [STREAMING] Skipping Groq stream because groq circuit breaker is open.");
+      return false;
+    }
+
+    const fetchController = new AbortController();
+    let ttftTimedOut = false;
+    let ttftTimer = null;
+    let reader = null;
+    const tFetchStart = Date.now();
+
     try {
       const messages = [{ role: "system", content: systemInstruction }];
       for (const turn of history.slice(-8)) {
@@ -274,35 +298,61 @@ export async function streamVoiceResponse({
       }
       messages.push({ role: "user", content: prompt });
 
-      const resp = await groqKeyManager.executeWithFailover(async (apiKey) => {
-        const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            model: "qwen/qwen3.8-27b",
-            messages,
-            stream: true,
-            max_tokens: maxTokens,
-            temperature,
-          }),
-        });
+      ttftTimer = setTimeout(() => {
+        ttftTimedOut = true;
+        fetchController.abort();
+      }, ttftTimeoutMs);
 
-        if (!response.ok) {
-          const errBody = await response.text().catch(() => "");
-          throw createGroqHttpError(response.status, errBody, "Groq stream");
-        }
-        return response;
-      });
+      const resp = await groqKeyManager.executeWithFailover(
+        async (apiKey) => {
+          try {
+            const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${apiKey}`,
+                "Content-Type": "application/json",
+              },
+              signal: fetchController.signal,
+              body: JSON.stringify({
+                model: "qwen/qwen3.8-27b",
+                messages,
+                stream: true,
+                max_tokens: maxTokens,
+                temperature,
+              }),
+            });
 
-      const reader = resp.body.getReader();
+            if (!response.ok) {
+              const errBody = await response.text().catch(() => "");
+              throw createGroqHttpError(response.status, errBody, "Groq stream");
+            }
+            return response;
+          } catch (innerErr) {
+            if (ttftTimedOut) innerErr.isAttemptTimeout = true;
+            throw innerErr;
+          }
+        },
+        { signal: fetchController.signal }
+      );
+
+      // Keep the TTFT budget armed until the first non-empty token arrives; once it arrives, switch to 5s inter-chunk stall timeout.
+      const ttftDeadline = tFetchStart + ttftTimeoutMs;
+      reader = resp.body.getReader();
       const decoder = new TextDecoder();
       let streamBuffer = "";
+      let sawFirstToken = false;
 
       while (true) {
-        const { done, value } = await reader.read();
+        const waitMs = sawFirstToken
+          ? chunkStallTimeoutMs
+          : Math.max(1, ttftDeadline - Date.now());
+        const timeoutMsg = sawFirstToken
+          ? `Groq stream stalled (no chunk for ${chunkStallTimeoutMs}ms)`
+          : `Groq stream TTFT timeout after ${ttftTimeoutMs}ms`;
+
+        const { done, value } = await readWithDeadline(reader, waitMs, timeoutMsg, {
+          isStall: sawFirstToken,
+        });
         if (done) break;
         streamBuffer += decoder.decode(value, { stream: true });
 
@@ -312,7 +362,13 @@ export async function streamVoiceResponse({
         for (const line of lines) {
           const trimmed = line.trim();
           if (!trimmed || !trimmed.startsWith("data:")) continue;
-          if (trimmed === "data: [DONE]") break;
+          if (trimmed === "data: [DONE]") {
+            if (ttftTimer) {
+              clearTimeout(ttftTimer);
+              ttftTimer = null;
+            }
+            return Boolean(fullGeneratedText.trim());
+          }
 
           try {
             const json = JSON.parse(trimmed.slice(5).trim());
@@ -321,6 +377,13 @@ export async function streamVoiceResponse({
             }
             const token = json.choices?.[0]?.delta?.content || "";
             if (token) {
+              if (!sawFirstToken) {
+                sawFirstToken = true;
+                if (ttftTimer) {
+                  clearTimeout(ttftTimer);
+                  ttftTimer = null;
+                }
+              }
               if (!firstTokenTime) {
                 firstTokenTime = Date.now() - t0;
               }
@@ -341,14 +404,39 @@ export async function streamVoiceResponse({
           } catch (_) {}
         }
       }
-      return true;
+      return Boolean(fullGeneratedText.trim());
     } catch (groqErr) {
-      console.warn("⚠️ [STREAMING] Groq stream error:", groqErr.message);
+      if (reader) {
+        await reader.cancel().catch(() => {});
+      }
+      fetchController.abort();
+      const breakerOpts = customCircuitBreakerMs ? { durationMs: customCircuitBreakerMs } : {};
+      if (ttftTimedOut || groqErr?.isStreamStall || groqErr?.isAttemptTimeout) {
+        const reason = groqErr?.isStreamStall ? "stream_stall" : "stream_ttft_timeout";
+        console.warn(`⚠️ [STREAMING] Groq ${reason}: ${groqErr.message}`);
+        recordProviderFailure("groq", { reason, model: "qwen/qwen3.8-27b", ...breakerOpts });
+        currentSentenceBuffer = "";
+      } else {
+        console.warn("⚠️ [STREAMING] Groq stream error:", groqErr.message);
+        if (groqErr?.status === 429 || groqErr?.status >= 500 || groqErr?.name === "TypeError") {
+          recordProviderFailure("groq", {
+            reason: groqErr?.status === 429 ? "429" : `http_${groqErr?.status || "network"}`,
+            model: "qwen/qwen3.8-27b",
+            ...breakerOpts,
+          });
+        }
+      }
       return false;
+    } finally {
+      if (ttftTimer) clearTimeout(ttftTimer);
     }
   };
 
   const streamWithGemini = async () => {
+    if (isProviderCircuitOpen("gemini")) {
+      console.warn("⚡ [STREAMING] Skipping Gemini stream because gemini circuit breaker is open.");
+      return false;
+    }
     try {
       const effectiveInstruction = typeof systemInstruction === "string" && systemInstruction.trim()
         ? systemInstruction

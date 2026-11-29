@@ -5,6 +5,11 @@ import toolService, { GROQ_TOOLS, GEMINI_FUNCTION_DECLARATIONS, executeTool } fr
 import { toolExecutor } from "../tools/toolExecutor.js";
 import { geminiKeyManager } from "./geminiKeyManager.js";
 import { groqKeyManager, createGroqHttpError } from "./groqKeyManager.js";
+import {
+  resolveNonStreamingTimeoutMs,
+  isProviderCircuitOpen,
+  recordProviderFailure,
+} from "./providerResilience.js";
 import { systemSettingsService } from "./systemSettingsService.js";
 import {
   CANONICAL_MODES,
@@ -538,7 +543,11 @@ function cleanForVoice(text, options = {}) {
  * @param {number} [options.temperature=0.7] - Sampling temperature
  * @returns {Promise<{reply: string, model: string, toolUsed?: Object}>}
  */
-async function callGemini({ prompt, history = [], systemInstruction, maxTokens = 250, temperature = 0.7 }) {
+async function callGemini({ prompt, history = [], systemInstruction, maxTokens = 250, temperature = 0.7, timeoutMs = null }) {
+  if (isProviderCircuitOpen("gemini")) {
+    throw new Error("Provider gemini circuit breaker open (60s cooldown)");
+  }
+
   const contents = [];
   for (const turn of history.slice(-8)) {
     const text = (turn.text || turn.content || (turn.parts && turn.parts[0]?.text) || "").trim();
@@ -552,144 +561,183 @@ async function callGemini({ prompt, history = [], systemInstruction, maxTokens =
   }
   contents.push({ role: "user", parts: [{ text: prompt }] });
 
-  return await geminiKeyManager.executeWithFailover(async (client, activeKey) => {
-    let lastError = null;
-    const candidateModels = geminiKeyManager.getSupportedModelsForKey(activeKey, GEMINI_CANDIDATE_MODELS);
+  const requestTimeoutMs = resolveNonStreamingTimeoutMs({ maxTokens, timeoutMs });
+  let sawTimeout = false;
+  let sawRateLimit = false;
+  let sawServerErr = null;
 
-    for (const model of candidateModels) {
-      try {
-        console.log(`🤖 [GEMINI PRIMARY] Trying model: ${model}...`);
-        let toolUsed = null;
+  try {
+    return await geminiKeyManager.executeWithFailover(async (client, activeKey) => {
+      let lastError = null;
+      const candidateModels = geminiKeyManager.getSupportedModelsForKey(activeKey, GEMINI_CANDIDATE_MODELS);
 
-        const geminiConfig = {
-          systemInstruction: systemInstruction || DEFAULT_SYSTEM_INSTRUCTION,
-          tools: [{ functionDeclarations: GEMINI_FUNCTION_DECLARATIONS }],
-          maxOutputTokens: maxTokens,
-          temperature,
-        };
-        const thinkingCfg = getThinkingConfigForModel(model, maxTokens);
-        if (thinkingCfg) {
-          geminiConfig.thinkingConfig = thinkingCfg;
-        }
+      for (const model of candidateModels) {
+        const controller = new AbortController();
+        let timedOut = false;
+        const timer = setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, requestTimeoutMs);
 
-        let response = await Promise.race([
-          client.models.generateContent({
-            model,
-            contents,
-            config: geminiConfig,
-          }),
-          new Promise((_, reject) =>
-            setTimeout(() => reject(new Error(`Gemini ${model} request timed out after ${Math.max(12000, Math.min(60000, Math.ceil((maxTokens || 250) * 25)))}ms`)), Math.max(12000, Math.min(60000, Math.ceil((maxTokens || 250) * 25))))
-          ),
-        ]);
+        try {
+          console.log(`🤖 [GEMINI PRIMARY] Trying model: ${model}...`);
+          let toolUsed = null;
 
-        const candidate = response.candidates?.[0];
-        const functionCalls = candidate?.content?.parts?.filter((p) => p.functionCall) || [];
-
-        if (functionCalls.length > 0) {
-          contents.push(candidate.content);
-
-          const toolCalls = functionCalls.map((fc) => ({
-            toolName: fc.functionCall.name,
-            args: fc.functionCall.args || {},
-          }));
-
-          console.log(`⚡ [GEMINI TOOL CALLS] Parallel dispatching ${toolCalls.length} calls:`, toolCalls.map(c => c.toolName));
-          const parallelResults = await toolExecutor.executeToolsParallel(toolCalls, { timeoutMs: 8000 });
-
-          const toolParts = [];
-          for (let i = 0; i < functionCalls.length; i++) {
-            const fc = functionCalls[i];
-            const toolName = fc.functionCall.name;
-            const res = parallelResults[i];
-
-            if (!toolUsed) {
-              toolUsed = {
-                name: toolName,
-                detail: res.voiceSummary || fc.functionCall.args?.query || fc.functionCall.args?.location || "",
-                args: fc.functionCall.args || {},
-                sources: res.sources || [],
-              };
-            }
-
-            const toolOutput = res.ok
-              ? (res.voiceSummary || JSON.stringify(res.data))
-              : `Error: ${res.error?.message || "Tool execution failed"}`;
-
-            toolParts.push({
-              functionResponse: {
-                name: toolName,
-                response: { result: toolOutput },
-              },
-            });
-          }
-
-          contents.push({ role: "user", parts: toolParts });
-
-          const followUpConfig = {
+          const geminiConfig = {
             systemInstruction: systemInstruction || DEFAULT_SYSTEM_INSTRUCTION,
+            tools: [{ functionDeclarations: GEMINI_FUNCTION_DECLARATIONS }],
             maxOutputTokens: maxTokens,
             temperature,
+            abortSignal: controller.signal,
           };
-          const followUpThinkingCfg = getThinkingConfigForModel(model, maxTokens);
-          if (followUpThinkingCfg) {
-            followUpConfig.thinkingConfig = followUpThinkingCfg;
+          const thinkingCfg = getThinkingConfigForModel(model, maxTokens);
+          if (thinkingCfg) {
+            geminiConfig.thinkingConfig = thinkingCfg;
           }
 
-          const followUp = await client.models.generateContent({
-            model,
-            contents,
-            config: followUpConfig,
-          });
+          let response = await Promise.race([
+            client.models.generateContent({
+              model,
+              contents,
+              config: geminiConfig,
+            }),
+            new Promise((_, reject) => {
+              controller.signal.addEventListener("abort", () => {
+                reject(new Error(`Gemini ${model} request timed out after ${requestTimeoutMs}ms`));
+              }, { once: true });
+            }),
+          ]);
 
-          let reply = followUp.text || followUp.candidates?.[0]?.content?.parts?.[0]?.text || "";
+          const candidate = response.candidates?.[0];
+          const functionCalls = candidate?.content?.parts?.filter((p) => p.functionCall) || [];
+
+          if (functionCalls.length > 0) {
+            contents.push(candidate.content);
+
+            const toolCalls = functionCalls.map((fc) => ({
+              toolName: fc.functionCall.name,
+              args: fc.functionCall.args || {},
+            }));
+
+            console.log(`⚡ [GEMINI TOOL CALLS] Parallel dispatching ${toolCalls.length} calls:`, toolCalls.map(c => c.toolName));
+            const parallelResults = await toolExecutor.executeToolsParallel(toolCalls, { timeoutMs: 8000 });
+
+            const toolParts = [];
+            for (let i = 0; i < functionCalls.length; i++) {
+              const fc = functionCalls[i];
+              const toolName = fc.functionCall.name;
+              const res = parallelResults[i];
+
+              if (!toolUsed) {
+                toolUsed = {
+                  name: toolName,
+                  detail: res.voiceSummary || fc.functionCall.args?.query || fc.functionCall.args?.location || "",
+                  args: fc.functionCall.args || {},
+                  sources: res.sources || [],
+                };
+              }
+
+              const toolOutput = res.ok
+                ? (res.voiceSummary || JSON.stringify(res.data))
+                : `Error: ${res.error?.message || "Tool execution failed"}`;
+
+              toolParts.push({
+                functionResponse: {
+                  name: toolName,
+                  response: { result: toolOutput },
+                },
+              });
+            }
+
+            contents.push({ role: "user", parts: toolParts });
+
+            const followUpConfig = {
+              systemInstruction: systemInstruction || DEFAULT_SYSTEM_INSTRUCTION,
+              maxOutputTokens: maxTokens,
+              temperature,
+              abortSignal: controller.signal,
+            };
+            const followUpThinkingCfg = getThinkingConfigForModel(model, maxTokens);
+            if (followUpThinkingCfg) {
+              followUpConfig.thinkingConfig = followUpThinkingCfg;
+            }
+
+            const followUp = await client.models.generateContent({
+              model,
+              contents,
+              config: followUpConfig,
+            });
+
+            let reply = followUp.text || followUp.candidates?.[0]?.content?.parts?.[0]?.text || "";
+            reply = cleanForVoice(reply, { forVoiceAudio: false });
+            if (followUp.candidates?.[0]?.finishReason === "MAX_TOKENS") {
+              reply = trimToLastCompleteSentence(reply);
+            }
+            if (!reply) {
+              throw new Error("Empty response returned from Gemini follow-up.");
+            }
+            return { reply, model, toolUsed };
+          }
+
+          let reply = response.text || candidate?.content?.parts?.[0]?.text || "";
           reply = cleanForVoice(reply, { forVoiceAudio: false });
-          if (followUp.candidates?.[0]?.finishReason === "MAX_TOKENS") {
+          if (candidate?.finishReason === "MAX_TOKENS") {
             reply = trimToLastCompleteSentence(reply);
+            if (reply.length < 40) {
+              const raisedTokens = Math.max(maxTokens * 2, 400);
+              console.warn(`⚠️ [GEMINI] Model ${model} hit MAX_TOKENS with <40 chars (${reply.length}c). Retrying once with maxOutputTokens=${raisedTokens}...`);
+              const retryConfig = { ...geminiConfig, maxOutputTokens: raisedTokens, abortSignal: controller.signal };
+              const retryResp = await client.models.generateContent({ model, contents, config: retryConfig });
+              const retryCand = retryResp.candidates?.[0];
+              let retryReply = cleanForVoice(retryResp.text || retryCand?.content?.parts?.[0]?.text || "", { forVoiceAudio: false });
+              if (retryCand?.finishReason === "MAX_TOKENS") {
+                retryReply = trimToLastCompleteSentence(retryReply);
+              }
+              if (retryReply.length > reply.length) {
+                reply = retryReply;
+              }
+            }
           }
           if (!reply) {
-            throw new Error("Empty response returned from Gemini follow-up.");
+            throw new Error("Empty response returned from Gemini.");
           }
           return { reply, model, toolUsed };
-        }
-
-        let reply = response.text || candidate?.content?.parts?.[0]?.text || "";
-        reply = cleanForVoice(reply, { forVoiceAudio: false });
-        if (candidate?.finishReason === "MAX_TOKENS") {
-          reply = trimToLastCompleteSentence(reply);
-          if (reply.length < 40) {
-            const raisedTokens = Math.max(maxTokens * 2, 400);
-            console.warn(`⚠️ [GEMINI] Model ${model} hit MAX_TOKENS with <40 chars (${reply.length}c). Retrying once with maxOutputTokens=${raisedTokens}...`);
-            const retryConfig = { ...geminiConfig, maxOutputTokens: raisedTokens };
-            const retryResp = await client.models.generateContent({ model, contents, config: retryConfig });
-            const retryCand = retryResp.candidates?.[0];
-            let retryReply = cleanForVoice(retryResp.text || retryCand?.content?.parts?.[0]?.text || "", { forVoiceAudio: false });
-            if (retryCand?.finishReason === "MAX_TOKENS") {
-              retryReply = trimToLastCompleteSentence(retryReply);
-            }
-            if (retryReply.length > reply.length) {
-              reply = retryReply;
-            }
+        } catch (err) {
+          console.warn(`⚠️ [GEMINI] Model ${model} encountered an issue (${err.status || err.message}). Failing over...`);
+          lastError = timedOut ? new Error(`Gemini ${model} request timed out after ${requestTimeoutMs}ms`) : err;
+          const msg = String(lastError?.message || "");
+          if (timedOut || msg.includes("timed out") || msg.includes("TIMEOUT")) {
+            sawTimeout = true;
+            throw lastError; // Fast fail to Groq instead of stalling across fallback models
           }
-        }
-        if (!reply) {
-          throw new Error("Empty response returned from Gemini.");
-        }
-        return { reply, model, toolUsed };
-      } catch (err) {
-        console.warn(`⚠️ [GEMINI] Model ${model} encountered an issue (${err.status || err.message}). Failing over...`);
-        lastError = err;
-        const msg = String(err?.message || "");
-        if (msg.includes("404") || msg.includes("NOT_FOUND") || msg.includes("no longer available")) {
-          geminiKeyManager.markModelUnsupported(activeKey, model);
-        }
-        if (msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED") || msg.includes("quota")) {
-          throw err; // Trigger key failover immediately in geminiKeyManager
+          if (msg.includes("404") || msg.includes("NOT_FOUND") || msg.includes("no longer available")) {
+            geminiKeyManager.markModelUnsupported(activeKey, model);
+          }
+          if (err?.status === 503 || err?.status === 502 || err?.status === 500 || msg.includes("503") || msg.includes("UNAVAILABLE")) {
+            sawServerErr = err?.status || 503;
+            throw lastError;
+          }
+          if (msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED") || msg.includes("quota")) {
+            sawRateLimit = true;
+            throw lastError; // Trigger key failover immediately in geminiKeyManager
+          }
+        } finally {
+          clearTimeout(timer);
         }
       }
+      throw lastError || new Error("All Gemini candidate models failed.");
+    });
+  } catch (err) {
+    const msg = String(err?.message || "");
+    if (sawTimeout || msg.includes("timed out") || msg.includes("TIMEOUT")) {
+      recordProviderFailure("gemini", { reason: "timeout" });
+    } else if (sawRateLimit || err?.status === 429 || msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED")) {
+      recordProviderFailure("gemini", { reason: "429" });
+    } else if (sawServerErr || err?.status >= 500 || msg.includes("503") || msg.includes("UNAVAILABLE")) {
+      recordProviderFailure("gemini", { reason: `http_${sawServerErr || err?.status || 503}` });
     }
-    throw lastError || new Error("All Gemini candidate models failed.");
-  });
+    throw err;
+  }
 }
 
 /**
@@ -703,9 +751,12 @@ async function callGemini({ prompt, history = [], systemInstruction, maxTokens =
  * @param {number} [options.temperature=0.7] - Sampling temperature
  * @returns {Promise<{reply: string, model: string, toolUsed?: Object}>}
  */
-async function callGroq({ prompt, history = [], systemInstruction, model = "qwen/qwen3.8-27b", maxTokens = 250, temperature = 0.7 }) {
+async function callGroq({ prompt, history = [], systemInstruction, model = "qwen/qwen3.8-27b", maxTokens = 250, temperature = 0.7, timeoutMs = null }) {
   if (!groqKeyManager.hasConfiguredKey()) {
     throw new Error("GROQ_API_KEY is not configured.");
+  }
+  if (isProviderCircuitOpen("groq")) {
+    throw new Error("Provider groq circuit breaker open (60s cooldown)");
   }
 
   const messages = [
@@ -726,7 +777,7 @@ async function callGroq({ prompt, history = [], systemInstruction, model = "qwen
 
   const controller = new AbortController();
   let didTimeout = false;
-  const groqTimeoutMs = Math.max(12000, Math.min(60000, Math.ceil((maxTokens || 250) * 20)));
+  const groqTimeoutMs = resolveNonStreamingTimeoutMs({ maxTokens, timeoutMs });
   const timeoutId = setTimeout(() => {
     didTimeout = true;
     controller.abort();
@@ -889,6 +940,15 @@ async function callGroq({ prompt, history = [], systemInstruction, model = "qwen
     throw new Error("Exceeded tool execution iterations.");
   } catch (err) {
     clearTimeout(timeoutId);
+    if (didTimeout || err?.isAttemptTimeout) {
+      recordProviderFailure("groq", { reason: "timeout", model });
+      throw new Error(`Groq ${model} request timed out after ${groqTimeoutMs}ms`);
+    }
+    if (err?.status === 429 || /\b429\b|rate_limit/i.test(String(err?.message || ""))) {
+      recordProviderFailure("groq", { reason: "429", model });
+    } else if (err?.status >= 500 || err?.name === "TypeError") {
+      recordProviderFailure("groq", { reason: `http_${err?.status || "network"}`, model });
+    }
     throw err;
   }
 }
@@ -916,6 +976,7 @@ export async function generateAIResponse({
   maxTokens = 250,
   temperature = 0.7,
   mode = null,
+  timeoutMs = null,
 }) {
   const startTime = Date.now();
   const effectiveInstruction = systemInstruction || getSystemInstruction(persona, voiceModel, { isVoice, mode });
@@ -933,6 +994,7 @@ export async function generateAIResponse({
           model: "qwen/qwen3.8-27b",
           maxTokens,
           temperature,
+          timeoutMs,
         });
         const latencyMs = Date.now() - startTime;
         console.log(`✅ [AI ORCHESTRATOR] Groq replied in ${Date.now() - groqStart}ms: "${groqResult.reply.slice(0, 80)}..."`);
@@ -973,6 +1035,7 @@ export async function generateAIResponse({
         systemInstruction: effectiveInstruction,
         maxTokens,
         temperature,
+        timeoutMs,
       });
       const latencyMs = Date.now() - startTime;
       console.log(`✅ [AI ORCHESTRATOR] Gemini replied in ${latencyMs}ms (${geminiResult.model}): "${geminiResult.reply.slice(0, 80)}..."`);
@@ -1000,6 +1063,7 @@ export async function generateAIResponse({
         model: "qwen/qwen3.8-27b",
         maxTokens,
         temperature,
+        timeoutMs,
       });
       const latencyMs = Date.now() - startTime;
       console.log(`✅ [AI ORCHESTRATOR] Groq replied in ${Date.now() - groqStart}ms: "${groqResult.reply.slice(0, 80)}..."`);
