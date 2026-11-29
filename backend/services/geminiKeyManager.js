@@ -203,6 +203,18 @@ class GeminiKeyManager {
       throw new Error("No Gemini API keys available in environment.");
     }
 
+    // Fail fast if every configured key is already inside its 429 cooldown window
+    const now = Date.now();
+    const allRateLimited = keys.every((k) => {
+      const s = this.keyStatus.get(k);
+      return Boolean(s && s.rateLimitedUntil > now);
+    });
+    if (allRateLimited) {
+      const err = new Error(`All ${keys.length} Gemini API key(s) in 429 rate-limit cooldown.`);
+      err.status = 429;
+      throw err;
+    }
+
     // Try keys in sequence starting from next round-robin key
     const startingIndex = this.currentIndex;
     let lastError = null;
@@ -212,8 +224,8 @@ class GeminiKeyManager {
       const slotNum = ((startingIndex + i) % keys.length) + 1;
       const status = this.keyStatus.get(key);
 
-      // Skip keys cooling down unless it's our last remaining option
-      if (status && status.rateLimitedUntil > Date.now() && keys.length > 1 && i < keys.length - 1) {
+      // Skip keys cooling down
+      if (status && status.rateLimitedUntil > Date.now()) {
         continue;
       }
 
@@ -227,15 +239,18 @@ class GeminiKeyManager {
       } catch (err) {
         lastError = err;
         const msg = String(err?.message || "");
-        const isRateLimit = msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED") || msg.includes("quota");
+        if (err?.name === "AbortError" || msg === "OPERATION_ABORTED" || msg.includes("OPERATION_ABORTED")) {
+          throw err;
+        }
+        const isRateLimit = err?.status === 429 || msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED") || msg.includes("quota");
 
         if (isRateLimit) {
           this.markRateLimited(key, 60);
           console.warn(`🔄 [GEMINI FAILOVER] Key slot #${slotNum} reached quota limit. Switching to next key...`);
         } else {
           console.warn(`⚠️ [GEMINI KEY ERROR] Key slot #${slotNum} reported error:`, msg);
-          if (msg.includes("503") || msg.includes("UNAVAILABLE") || msg.includes("timed out") || msg.includes("TIMEOUT")) {
-            // Service-level outage or network timeout is provider-wide, fail immediately so caller can fail over to Groq
+          if (err?.status === 503 || msg.includes("503") || msg.includes("UNAVAILABLE") || msg.includes("timed out") || msg.includes("TIMEOUT")) {
+            // Service-level overload or timeout is provider-wide, fail immediately so caller can fail over to Groq
             throw err;
           }
         }

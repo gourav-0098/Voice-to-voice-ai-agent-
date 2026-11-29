@@ -961,7 +961,7 @@ async function runTargetedReliabilitySuite() {
   // 36. Gemini 429 -> Groq Provider Fallback
   console.log("\n🔹 36. Gemini 429 Quota Exhaustion -> Groq Provider Fallback");
   await test("callCognitiveModel falls back to Groq when Gemini returns 429 quota exhaustion", async () => {
-    const { callCognitiveModel, COGNITIVE_MODELS } = await import("../services/thinkingEngineService.js");
+    const { callCognitiveModel, COGNITIVE_MODELS, resetProviderCircuitBreakers } = await import("../services/thinkingEngineService.js");
     const { geminiKeyManager } = await import("../services/geminiKeyManager.js");
 
     const origExecute = geminiKeyManager.executeWithFailover;
@@ -969,6 +969,7 @@ async function runTargetedReliabilitySuite() {
     const origGroqKey = process.env.GROQ_API_KEY;
 
     try {
+      resetProviderCircuitBreakers();
       process.env.GROQ_API_KEY = "mock_groq_api_key_test_36";
 
       // Mock Gemini throwing 429 quota error across all keys
@@ -1005,6 +1006,7 @@ async function runTargetedReliabilitySuite() {
       assert.equal(result.reply, "Synthesized report using Groq failover model.");
       assert.equal(groqCalledWithModel, COGNITIVE_MODELS.FAST_REASONER);
     } finally {
+      resetProviderCircuitBreakers();
       geminiKeyManager.executeWithFailover = origExecute;
       global.fetch = origFetch;
       if (origGroqKey !== undefined) process.env.GROQ_API_KEY = origGroqKey;
@@ -1062,7 +1064,7 @@ async function runTargetedReliabilitySuite() {
   // 38. All Providers Failing
   console.log("\n🔹 38. All Providers Failing -> Safe Evidence Synthesis Fallback");
   await test("Throws cleanly when all providers fail, enabling buildSafeEvidenceFallback", async () => {
-    const { callCognitiveModel } = await import("../services/thinkingEngineService.js");
+    const { callCognitiveModel, resetProviderCircuitBreakers } = await import("../services/thinkingEngineService.js");
     const { geminiKeyManager } = await import("../services/geminiKeyManager.js");
 
     const origExecute = geminiKeyManager.executeWithFailover;
@@ -1070,6 +1072,7 @@ async function runTargetedReliabilitySuite() {
     const origGroqKey = process.env.GROQ_API_KEY;
 
     try {
+      resetProviderCircuitBreakers();
       process.env.GROQ_API_KEY = "mock_groq_api_key_test_38";
 
       // Gemini fails with 429
@@ -1099,6 +1102,7 @@ async function runTargetedReliabilitySuite() {
         /Groq .* HTTP 500/
       );
     } finally {
+      resetProviderCircuitBreakers();
       geminiKeyManager.executeWithFailover = origExecute;
       global.fetch = origFetch;
       if (origGroqKey !== undefined) process.env.GROQ_API_KEY = origGroqKey;
@@ -1109,7 +1113,7 @@ async function runTargetedReliabilitySuite() {
   // 39. Cancellation During Provider Fallback
   console.log("\n🔹 39. Cancellation During Provider Fallback Cascade");
   await test("AbortSignal cancellation immediately halts cognitive cascade without calling subsequent providers", async () => {
-    const { callCognitiveModel } = await import("../services/thinkingEngineService.js");
+    const { callCognitiveModel, resetProviderCircuitBreakers } = await import("../services/thinkingEngineService.js");
     const { geminiKeyManager } = await import("../services/geminiKeyManager.js");
 
     const controller = new AbortController();
@@ -1118,6 +1122,7 @@ async function runTargetedReliabilitySuite() {
     let groqFetchCalled = false;
 
     try {
+      resetProviderCircuitBreakers();
       // Abort signal during Gemini failure
       geminiKeyManager.executeWithFailover = async () => {
         controller.abort();
@@ -1147,6 +1152,7 @@ async function runTargetedReliabilitySuite() {
 
       assert.equal(groqFetchCalled, false, "Must not invoke Groq after request is aborted");
     } finally {
+      resetProviderCircuitBreakers();
       geminiKeyManager.executeWithFailover = origExecute;
       global.fetch = origFetch;
     }

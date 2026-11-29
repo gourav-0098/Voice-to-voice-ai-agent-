@@ -56,7 +56,85 @@ export const STABLE_GEMINI_FALLBACKS = [
   process.env.CHATLY_GEMINI_FALLBACK_3 || "gemini-flash-latest",
 ];
 
+export const PROVIDER_CIRCUIT_BREAKER_MS = 60_000;
+export const ATTEMPT_TIMEOUT_MIN_MS = 15_000;
+export const ATTEMPT_TIMEOUT_MAX_MS = 20_000;
+
 export const groqModelCooldowns = new Map();
+export const providerCircuitBreakers = new Map(); // provider ("gemini" | "groq") -> { blockedUntil, reason, model, trippedAt }
+
+export function resolveCognitiveAttemptTimeoutMs({ maxTokens = 1200, timeoutMs = null } = {}) {
+  if (typeof timeoutMs === "number" && Number.isFinite(timeoutMs) && timeoutMs > 0) {
+    return timeoutMs;
+  }
+  return Math.max(
+    ATTEMPT_TIMEOUT_MIN_MS,
+    Math.min(ATTEMPT_TIMEOUT_MAX_MS, Math.ceil((maxTokens || 1200) * 15))
+  );
+}
+
+export function isProviderCircuitOpen(provider, now = Date.now()) {
+  const entry = providerCircuitBreakers.get(provider);
+  if (!entry) return false;
+  if (now >= entry.blockedUntil) {
+    providerCircuitBreakers.delete(provider);
+    return false;
+  }
+  return true;
+}
+
+export function tripProviderCircuitBreaker(
+  provider,
+  { reason = "429_OR_TIMEOUT", model = null, durationMs = PROVIDER_CIRCUIT_BREAKER_MS, now = Date.now() } = {}
+) {
+  const blockedUntil = now + durationMs;
+  providerCircuitBreakers.set(provider, { blockedUntil, reason, model, trippedAt: now });
+  console.warn(`⚡ [CIRCUIT BREAKER] Skipping provider "${provider}" for ${Math.round(durationMs / 1000)}s after ${reason}${model ? ` (${model})` : ""}.`);
+}
+
+export function resetProviderCircuitBreakers() {
+  providerCircuitBreakers.clear();
+  groqModelCooldowns.clear();
+}
+
+function throwIfUpstreamAborted(err, signal) {
+  if (signal?.aborted) {
+    const abortErr = new Error("OPERATION_ABORTED");
+    abortErr.name = "AbortError";
+    throw abortErr;
+  }
+  if (err?.name === "AbortError" || err?.message === "OPERATION_ABORTED") {
+    throw err;
+  }
+}
+
+function isUpstreamAbortError(err, signal) {
+  return Boolean(signal?.aborted || err?.name === "AbortError" || err?.message === "OPERATION_ABORTED");
+}
+
+function isAttemptTimeoutError(err, signal) {
+  if (signal?.aborted) return false;
+  const msg = String(err?.message || "");
+  return msg.includes("timed out") || msg.includes("TIMEOUT") || err?.name === "TimeoutError";
+}
+
+function isRateLimitError(err) {
+  const msg = String(err?.message || "");
+  return err?.status === 429 || msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED") || msg.includes("rate_limit_exceeded") || msg.includes("quota");
+}
+
+function isFastFailoverError(err) {
+  const msg = String(err?.message || "");
+  return (
+    err?.status === 503 ||
+    err?.status === 502 ||
+    err?.status === 500 ||
+    msg.includes("503") ||
+    msg.includes("UNAVAILABLE") ||
+    msg.includes("timed out") ||
+    msg.includes("TIMEOUT")
+  );
+}
 
 /**
  * Strips raw debug markers, tool output wrappers, and internal formatting
@@ -206,6 +284,8 @@ export async function callCognitiveModel({
   forceGroq = false,
   maxTokens = 1200,
   signal = null,
+  timeoutMs = null,
+  circuitBreakerMs = PROVIDER_CIRCUIT_BREAKER_MS,
 }) {
   if (signal?.aborted) {
     const abortErr = new Error("OPERATION_ABORTED");
@@ -213,6 +293,7 @@ export async function callCognitiveModel({
     throw abortErr;
   }
   const groqApiKey = process.env.GROQ_API_KEY;
+  const attemptTimeoutMs = resolveCognitiveAttemptTimeoutMs({ maxTokens, timeoutMs });
 
   const tryGroqModel = async (modelId) => {
     if (signal?.aborted) {
@@ -221,13 +302,19 @@ export async function callCognitiveModel({
       throw abortErr;
     }
     if (!groqApiKey) throw new Error("GROQ_API_KEY not configured");
+    if (isProviderCircuitOpen("groq")) {
+      throw new Error(`Provider groq circuit breaker open (${Math.round(circuitBreakerMs / 1000)}s cooldown)`);
+    }
     const modelCooldownUntil = groqModelCooldowns.get(modelId) || 0;
     if (Date.now() < modelCooldownUntil) {
-      throw new Error(`Groq ${modelId} in cooldown until ${new Date(modelCooldownUntil).toLocaleTimeString()} following 429`);
+      throw new Error(`Groq ${modelId} in cooldown until ${new Date(modelCooldownUntil).toLocaleTimeString()} following 429/timeout`);
     }
     const controller = new AbortController();
-    const groqTimeoutMs = Math.max(12000, Math.min(60000, Math.ceil((maxTokens || 1200) * 20)));
-    const timer = setTimeout(() => controller.abort(), groqTimeoutMs);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, attemptTimeoutMs);
 
     const onUpstreamAbort = () => {
       controller.abort();
@@ -259,10 +346,12 @@ export async function callCognitiveModel({
       if (!res.ok) {
         const errText = await res.text();
         if (res.status === 429) {
-          groqModelCooldowns.set(modelId, Date.now() + 20000);
-          console.warn(`[THINKING ENGINE] Groq ${modelId} hit rate limit (429). Cooled down for 20s.`);
+          groqModelCooldowns.set(modelId, Date.now() + circuitBreakerMs);
+          console.warn(`[THINKING ENGINE] Groq ${modelId} hit rate limit (429). Cooled down for ${Math.round(circuitBreakerMs / 1000)}s.`);
         }
-        throw new Error(`Groq ${modelId} HTTP ${res.status}: ${errText}`);
+        const httpErr = new Error(`Groq ${modelId} HTTP ${res.status}: ${errText}`);
+        httpErr.status = res.status;
+        throw httpErr;
       }
 
       const data = await res.json();
@@ -271,6 +360,18 @@ export async function callCognitiveModel({
         return { reply: reply.trim(), model: modelId, provider: "groq" };
       }
       throw new Error(`Groq ${modelId} returned empty reply`);
+    } catch (err) {
+      if (timedOut && !signal?.aborted) {
+        groqModelCooldowns.set(modelId, Date.now() + circuitBreakerMs);
+        tripProviderCircuitBreaker("groq", { reason: "timeout", model: modelId, durationMs: circuitBreakerMs });
+        throw new Error(`Groq ${modelId} request timed out after ${attemptTimeoutMs}ms`);
+      }
+      if (isUpstreamAbortError(err, signal)) {
+        const abortErr = new Error("OPERATION_ABORTED");
+        abortErr.name = "AbortError";
+        throw abortErr;
+      }
+      throw err;
     } finally {
       clearTimeout(timer);
       if (signal) {
@@ -279,110 +380,167 @@ export async function callCognitiveModel({
     }
   };
 
+  const tryGroqModels = async (modelIds) => {
+    let lastGroqErr = null;
+    for (const modelId of modelIds) {
+      try {
+        return await tryGroqModel(modelId);
+      } catch (err) {
+        if (isUpstreamAbortError(err, signal)) throw err;
+        lastGroqErr = err;
+        // Skip extra Groq attempts immediately if provider circuit breaker just opened
+        if (isProviderCircuitOpen("groq")) break;
+        if (modelIds.length > 1) {
+          console.warn(`[THINKING ENGINE] Groq ${modelId} failed (${String(err?.message || "").slice(0, 100)}). Advancing failover...`);
+        }
+      }
+    }
+    if (lastGroqErr && isRateLimitError(lastGroqErr)) {
+      tripProviderCircuitBreaker("groq", { reason: "429", durationMs: circuitBreakerMs });
+    }
+    throw lastGroqErr || new Error("Groq models failed");
+  };
+
   const tryGemini = async (preferredModel = COGNITIVE_MODELS.FAST_MODEL) => {
     if (signal?.aborted) {
       const abortErr = new Error("OPERATION_ABORTED");
       abortErr.name = "AbortError";
       throw abortErr;
     }
-    return await geminiKeyManager.executeWithFailover(async (client, activeKey) => {
-      const modelsToTry = geminiKeyManager.getSupportedModelsForKey(
-        activeKey,
-        [...new Set([preferredModel, ...STABLE_GEMINI_FALLBACKS])]
-      );
-      let lastErr = null;
+    if (isProviderCircuitOpen("gemini")) {
+      throw new Error(`Provider gemini circuit breaker open (${Math.round(circuitBreakerMs / 1000)}s cooldown)`);
+    }
 
-      for (const model of modelsToTry) {
-        if (signal?.aborted) {
-          const abortErr = new Error("OPERATION_ABORTED");
-          abortErr.name = "AbortError";
-          throw abortErr;
-        }
-        let timer;
-        let onAbort;
-        try {
-          const contents = messages.map((m) => ({
-            role: m.role === "user" || m.role === "system" ? "user" : "model",
-            parts: [{ text: m.content }],
-          }));
+    try {
+      return await geminiKeyManager.executeWithFailover(async (client, activeKey) => {
+        const modelsToTry = geminiKeyManager.getSupportedModelsForKey(
+          activeKey,
+          [...new Set([preferredModel, ...STABLE_GEMINI_FALLBACKS])]
+        );
+        let lastErr = null;
 
-          const geminiTimeoutMs = Math.max(12000, Math.min(60000, Math.ceil((maxTokens || 1200) * 20)));
-
-          const geminiConfig = {
-            systemInstruction: systemPrompt,
-            temperature,
-            maxOutputTokens: maxTokens,
-            abortSignal: signal || undefined,
-          };
-          if (tier === "FAST" && maxTokens <= 400) {
-            const tCfg = getThinkingConfigForModel(model, maxTokens);
-            if (tCfg) geminiConfig.thinkingConfig = tCfg;
+        for (const model of modelsToTry) {
+          if (signal?.aborted) {
+            const abortErr = new Error("OPERATION_ABORTED");
+            abortErr.name = "AbortError";
+            throw abortErr;
           }
-
-          const generatePromise = client.models.generateContent({
-            model,
-            contents,
-            config: geminiConfig,
-          });
-
-          const timeoutPromise = new Promise((_, reject) => {
-            timer = setTimeout(() => reject(new Error(`Gemini ${model} request timed out after ${geminiTimeoutMs}ms`)), geminiTimeoutMs);
-          });
-
-          const racePromises = [generatePromise, timeoutPromise];
+          let timer;
+          let onAbort;
+          let timedOut = false;
+          const attemptController = new AbortController();
           if (signal) {
-            racePromises.push(
-              new Promise((_, reject) => {
-                if (signal.aborted) {
-                  const abortErr = new Error("OPERATION_ABORTED");
-                  abortErr.name = "AbortError";
-                  return reject(abortErr);
-                }
-                onAbort = () => {
-                  const abortErr = new Error("OPERATION_ABORTED");
-                  abortErr.name = "AbortError";
-                  reject(abortErr);
-                };
-                signal.addEventListener("abort", onAbort, { once: true });
-              })
-            );
+            onAbort = () => attemptController.abort();
+            signal.addEventListener("abort", onAbort, { once: true });
           }
 
-          const response = await Promise.race(racePromises);
+          try {
+            const contents = messages.map((m) => ({
+              role: m.role === "user" || m.role === "system" ? "user" : "model",
+              parts: [{ text: m.content }],
+            }));
 
-          const reply = response.text || response.candidates?.[0]?.content?.parts?.[0]?.text || "";
-          if (reply.trim()) {
-            return { reply: reply.trim(), model, provider: "gemini" };
+            const geminiTimeoutMs = attemptTimeoutMs;
+            const geminiConfig = {
+              systemInstruction: systemPrompt,
+              temperature,
+              maxOutputTokens: maxTokens,
+              abortSignal: attemptController.signal,
+            };
+            if (tier === "FAST" && maxTokens <= 400) {
+              const tCfg = getThinkingConfigForModel(model, maxTokens);
+              if (tCfg) geminiConfig.thinkingConfig = tCfg;
+            }
+
+            const generatePromise = client.models.generateContent({
+              model,
+              contents,
+              config: geminiConfig,
+            });
+
+            const timeoutPromise = new Promise((_, reject) => {
+              timer = setTimeout(() => {
+                timedOut = true;
+                attemptController.abort();
+                reject(new Error(`Gemini ${model} request timed out after ${geminiTimeoutMs}ms`));
+              }, geminiTimeoutMs);
+            });
+
+            const racePromises = [generatePromise, timeoutPromise];
+            if (signal) {
+              racePromises.push(
+                new Promise((_, reject) => {
+                  if (signal.aborted) {
+                    const abortErr = new Error("OPERATION_ABORTED");
+                    abortErr.name = "AbortError";
+                    return reject(abortErr);
+                  }
+                  const onRaceAbort = () => {
+                    const abortErr = new Error("OPERATION_ABORTED");
+                    abortErr.name = "AbortError";
+                    reject(abortErr);
+                  };
+                  signal.addEventListener("abort", onRaceAbort, { once: true });
+                  // Clean up via attemptController abort listener isn't needed if short-lived, remove inside finally cleanly
+                  attemptController._onRaceAbort = onRaceAbort;
+                })
+              );
+            }
+
+            const response = await Promise.race(racePromises);
+
+            const reply = response.text || response.candidates?.[0]?.content?.parts?.[0]?.text || "";
+            if (reply.trim()) {
+              return { reply: reply.trim(), model, provider: "gemini" };
+            }
+          } catch (err) {
+            lastErr = err;
+            if (signal?.aborted) {
+              const abortErr = new Error("OPERATION_ABORTED");
+              abortErr.name = "AbortError";
+              throw abortErr;
+            }
+            if (timedOut) {
+              throw new Error(`Gemini ${model} request timed out after ${attemptTimeoutMs}ms`);
+            }
+            if (isUpstreamAbortError(err, signal)) {
+              throw err;
+            }
+            const msg = String(err?.message || "");
+            if (msg.includes("404") || msg.includes("NOT_FOUND") || msg.includes("no longer available")) {
+              geminiKeyManager.markModelUnsupported(activeKey, model);
+            }
+            if (isRateLimitError(err)) {
+              // Re-throw immediately so executeWithFailover advances to the next key in the pool
+              throw err;
+            }
+            if (isFastFailoverError(err)) {
+              // Provider overload (503) or timeout: re-throw immediately so cognitive cascade can advance to Groq
+              throw err;
+            }
+            console.warn(`[THINKING ENGINE] Gemini ${model} failed (${msg.slice(0, 80)}). Trying fallback...`);
+          } finally {
+            if (timer) clearTimeout(timer);
+            if (signal && onAbort) {
+              signal.removeEventListener("abort", onAbort);
+            }
+            if (signal && attemptController._onRaceAbort) {
+              signal.removeEventListener("abort", attemptController._onRaceAbort);
+            }
           }
-        } catch (err) {
-          lastErr = err;
-          if (signal?.aborted || err?.name === "AbortError" || err?.message === "OPERATION_ABORTED") {
-            throw err;
-          }
-          const msg = String(err?.message || "");
-          if (msg.includes("404") || msg.includes("NOT_FOUND") || msg.includes("no longer available")) {
-            geminiKeyManager.markModelUnsupported(activeKey, model);
-          }
-          if (msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED") || msg.includes("quota")) {
-            // Re-throw immediately so executeWithFailover advances to the next key in the pool,
-            // rather than repeating doomed requests with other models on the same exhausted key!
-            throw err;
-          }
-          if (msg.includes("503") || msg.includes("UNAVAILABLE") || msg.includes("timed out") || msg.includes("TIMEOUT")) {
-            // Service level overload or timeout: re-throw immediately so cognitive cascade can advance to Groq
-            // rather than burning latency retrying across models on a failing Gemini service!
-            throw err;
-          }
-          console.warn(`[THINKING ENGINE] Gemini ${model} failed (${msg.slice(0, 80)}). Trying fallback...`);
-        } finally {
-          if (timer) clearTimeout(timer);
-          if (signal && onAbort) {
-            signal.removeEventListener("abort", onAbort);
-          }
+        }
+        throw lastErr || new Error("All Gemini models failed on current key");
+      });
+    } catch (err) {
+      if (!isUpstreamAbortError(err, signal)) {
+        if (isAttemptTimeoutError(err, signal)) {
+          tripProviderCircuitBreaker("gemini", { reason: "timeout", durationMs: circuitBreakerMs });
+        } else if (isRateLimitError(err)) {
+          tripProviderCircuitBreaker("gemini", { reason: "429", durationMs: circuitBreakerMs });
         }
       }
-      throw lastErr || new Error("All Gemini models failed on current key");
-    });
+      throw err;
+    }
   };
 
   // Execution dispatch based on Tier
@@ -390,36 +548,15 @@ export async function callCognitiveModel({
     // 120B Heavyweight planner / deep research -> 27B -> Gemini -> Backup Reasoner
     if (!forceGroq && !groqApiKey) return await tryGemini();
     try {
-      return await tryGroqModel(COGNITIVE_MODELS.REASONING_MODEL);
+      return await tryGroqModels([COGNITIVE_MODELS.REASONING_MODEL, COGNITIVE_MODELS.FAST_REASONER]);
     } catch (e1) {
-      if (signal?.aborted) {
-        const abortErr = new Error("OPERATION_ABORTED");
-        abortErr.name = "AbortError";
-        throw abortErr;
-      }
-      if (e1?.name === "AbortError" || e1?.message === "OPERATION_ABORTED") throw e1;
-      console.warn(`[THINKING ENGINE] 120B failed, falling back to 27B reasoner:`, e1.message);
+      throwIfUpstreamAborted(e1, signal);
       try {
-        return await tryGroqModel(COGNITIVE_MODELS.FAST_REASONER);
+        return await tryGemini();
       } catch (e2) {
-        if (signal?.aborted) {
-          const abortErr = new Error("OPERATION_ABORTED");
-          abortErr.name = "AbortError";
-          throw abortErr;
-        }
-        if (e2?.name === "AbortError" || e2?.message === "OPERATION_ABORTED") throw e2;
-        try {
-          return await tryGemini();
-        } catch (e3) {
-          if (signal?.aborted) {
-            const abortErr = new Error("OPERATION_ABORTED");
-            abortErr.name = "AbortError";
-            throw abortErr;
-          }
-          if (e3?.name === "AbortError" || e3?.message === "OPERATION_ABORTED") throw e3;
-          console.warn(`[THINKING ENGINE] Gemini failed after Groq reasoning, trying backup Groq reasoner:`, e3.message);
-          return await tryGroqModel(COGNITIVE_MODELS.BACKUP_REASONER);
-        }
+        throwIfUpstreamAborted(e2, signal);
+        console.warn(`[THINKING ENGINE] Gemini failed after Groq reasoning, trying backup Groq reasoner:`, e2.message);
+        return await tryGroqModel(COGNITIVE_MODELS.BACKUP_REASONER);
       }
     }
   }
@@ -428,77 +565,31 @@ export async function callCognitiveModel({
     // Qwen 27B (~350ms) -> Backup Reasoner -> Gemini
     if (!forceGroq && !groqApiKey) return await tryGemini();
     try {
-      return await tryGroqModel(COGNITIVE_MODELS.FAST_REASONER);
+      return await tryGroqModels([COGNITIVE_MODELS.FAST_REASONER, COGNITIVE_MODELS.BACKUP_REASONER]);
     } catch (e1) {
-      if (signal?.aborted) {
-        const abortErr = new Error("OPERATION_ABORTED");
-        abortErr.name = "AbortError";
-        throw abortErr;
-      }
-      if (e1?.name === "AbortError" || e1?.message === "OPERATION_ABORTED") throw e1;
-      try {
-        return await tryGroqModel(COGNITIVE_MODELS.BACKUP_REASONER);
-      } catch (e2) {
-        if (signal?.aborted) {
-          const abortErr = new Error("OPERATION_ABORTED");
-          abortErr.name = "AbortError";
-          throw abortErr;
-        }
-        if (e2?.name === "AbortError" || e2?.message === "OPERATION_ABORTED") throw e2;
-        return await tryGemini();
-      }
+      throwIfUpstreamAborted(e1, signal);
+      return await tryGemini();
     }
   }
 
-  // Default: FAST_MODEL (Gemini Flash -> Qwen 27B -> Qwen 20B)
+  // Default: FAST_MODEL (Gemini Flash -> Qwen 27B -> Backup 20B)
   if (forceGroq) {
     try {
-      return await tryGroqModel(COGNITIVE_MODELS.FAST_REASONER);
-    } catch (e1) {
-      if (signal?.aborted) {
-        const abortErr = new Error("OPERATION_ABORTED");
-        abortErr.name = "AbortError";
-        throw abortErr;
-      }
-      if (e1?.name === "AbortError" || e1?.message === "OPERATION_ABORTED") throw e1;
-      try {
-        return await tryGroqModel(COGNITIVE_MODELS.BACKUP_REASONER);
-      } catch (err) {
-        if (signal?.aborted) {
-          const abortErr = new Error("OPERATION_ABORTED");
-          abortErr.name = "AbortError";
-          throw abortErr;
-        }
-        if (err?.name === "AbortError" || err?.message === "OPERATION_ABORTED") throw err;
-        console.warn("[THINKING ENGINE] Groq unavailable, falling back to Gemini key pool:", err.message);
-        return await tryGemini(COGNITIVE_MODELS.FAST_MODEL);
-      }
+      return await tryGroqModels([COGNITIVE_MODELS.FAST_REASONER, COGNITIVE_MODELS.BACKUP_REASONER]);
+    } catch (err) {
+      throwIfUpstreamAborted(err, signal);
+      console.warn("[THINKING ENGINE] Groq unavailable, falling back to Gemini key pool:", err.message);
+      return await tryGemini(COGNITIVE_MODELS.FAST_MODEL);
     }
   }
 
   try {
     return await tryGemini(COGNITIVE_MODELS.FAST_MODEL);
   } catch (err) {
-    if (signal?.aborted) {
-      const abortErr = new Error("OPERATION_ABORTED");
-      abortErr.name = "AbortError";
-      throw abortErr;
-    }
-    if (err?.name === "AbortError" || err?.message === "OPERATION_ABORTED") throw err;
-    console.warn(`[THINKING ENGINE] Primary Gemini failed (${err.message}). Trying Groq fast reasoner...`);
+    throwIfUpstreamAborted(err, signal);
+    console.warn(`[THINKING ENGINE] Primary Gemini failed (${err.message}). Trying Groq failover chain...`);
     if (!groqApiKey) throw err;
-    try {
-      return await tryGroqModel(COGNITIVE_MODELS.FAST_REASONER);
-    } catch (gErr) {
-      if (signal?.aborted) {
-        const abortErr = new Error("OPERATION_ABORTED");
-        abortErr.name = "AbortError";
-        throw abortErr;
-      }
-      if (gErr?.name === "AbortError" || gErr?.message === "OPERATION_ABORTED") throw gErr;
-      console.warn(`[THINKING ENGINE] Groq fast reasoner failed (${gErr.message}). Trying backup reasoner...`);
-      return await tryGroqModel(COGNITIVE_MODELS.BACKUP_REASONER);
-    }
+    return await tryGroqModels([COGNITIVE_MODELS.FAST_REASONER, COGNITIVE_MODELS.BACKUP_REASONER]);
   }
 }
 
