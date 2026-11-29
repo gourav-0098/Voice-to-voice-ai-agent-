@@ -47,6 +47,36 @@ export function sanitizeCitationUrl(rawUrl) {
 }
 
 /**
+ * Classify whether a retrieved item originates from a verified/sourced record ("sourced")
+ * or from synthetic/unlinked fallback scripts ("synthetic").
+ */
+export function classifyCorpusOrigin(item = {}) {
+  if (!item || typeof item !== "object") return "synthetic";
+  if (item.isSynthetic === true) return "synthetic";
+
+  const explicit = String(item.corpusOrigin || item.origin || "").trim().toLowerCase();
+  const validUrl = sanitizeCitationUrl(item.sourceUrl || item.source_url || item.url);
+
+  if (explicit === "synthetic" || explicit === "synthetic_discourse") {
+    return "synthetic";
+  }
+
+  const isLocalOrDebateSource =
+    explicit === "local_fallback_corpus" ||
+    explicit === "local_dataset_stats" ||
+    explicit === "local_fact_checks" ||
+    explicit === "political_debate_rag" ||
+    explicit === "fact_checks_rag" ||
+    explicit === "sourced";
+
+  if (isLocalOrDebateSource) {
+    return validUrl ? "sourced" : "synthetic";
+  }
+
+  return "sourced";
+}
+
+/**
  * Builds a structured Evidence Pack from Qdrant candidates and Web Search results
  * 
  * @param {Object} params
@@ -70,32 +100,46 @@ export function buildEvidencePack({
   const rawDiscourse = [];
   const uiCitations = [];
 
-  // 1. Process Qdrant items (categorize into Evidence vs Discourse)
+  // 1. Process Qdrant / local corpus items (categorize into Evidence vs Discourse, excluding synthetic items from factual labels)
   if (Array.isArray(qdrantResults)) {
     qdrantResults.forEach((qItem) => {
-      // If item is explicit discourse or has debate arguments
-      if (qItem.category === "discourse" || (qItem.counterArgument && !qItem.text && !qItem.factCheckSummary)) {
-        const cleanArg = cleanForSpokenContext(qItem.counterArgument || qItem.argument || "");
+      const corpusOrigin = classifyCorpusOrigin(qItem);
+
+      // Route synthetic items or explicit discourse strictly into rawDiscourse (NEVER authority-scored Evidence)
+      if (
+        corpusOrigin === "synthetic" ||
+        qItem.category === "discourse" ||
+        (qItem.counterArgument && !qItem.text && !qItem.factCheckSummary)
+      ) {
+        const cleanSyntheticText = cleanForSpokenContext(
+          corpusOrigin === "synthetic"
+            ? (qItem.text || qItem.statsAndFacts || qItem.factCheckSummary || qItem.counterArgument || qItem.argument || "")
+            : (qItem.counterArgument || qItem.argument || "")
+        );
         const cleanClaim = cleanForSpokenContext(qItem.criticism || qItem.claim || "");
-        if (cleanArg.length > 15 || cleanClaim.length > 15) {
+        if (cleanSyntheticText.length > 15 || cleanClaim.length > 15) {
           rawDiscourse.push({
             topic: qItem.topic || topic,
-            perspective: qItem.perspective || (cleanArg ? "Supporter / Rebuttal" : "Opposition Claim"),
+            perspective: qItem.perspective || (corpusOrigin === "synthetic" ? "Synthetic Reference (Unverified)" : (cleanSyntheticText ? "Supporter / Rebuttal" : "Opposition Claim")),
             claim: cleanClaim,
-            argument: cleanArg,
+            argument: cleanSyntheticText,
             whataboutism: cleanForSpokenContext(qItem.whataboutism || ""),
             speaker: qItem.speaker || qItem.leader || null,
-            sourceName: qItem.sourceName || "Public Debate & Discourse",
+            sourceName: qItem.sourceName || (corpusOrigin === "synthetic" ? "Internal Synthetic Corpus" : "Public Debate & Discourse"),
             category: "discourse",
+            corpusOrigin,
+            origin: qItem.origin || (corpusOrigin === "synthetic" ? "synthetic" : "qdrant_discourse"),
+            authorityScore: null,
+            isPrimary: false,
           });
         }
         return;
       }
 
-      // Factual / Primary / Reported material
+      // Sourced Factual / Primary / Reported material
       const text = qItem.text || qItem.statsAndFacts || qItem.factCheckSummary || qItem.counterArgument || qItem.context || "";
-      const sourceUrl = qItem.sourceUrl || qItem.url || "";
-      const publisher = qItem.sourceType || qItem.source || qItem.title || "Knowledge Base";
+      const sourceUrl = qItem.sourceUrl || qItem.source_url || qItem.url || "";
+      const publisher = qItem.publisher || qItem.sourceType || qItem.source || qItem.title || "Knowledge Base";
 
       const auth = evaluateSourceAuthority({
         url: sourceUrl,
@@ -115,7 +159,8 @@ export function buildEvidencePack({
           claim: qItem.claim || null,
           isPrimary: auth.isPrimary,
           category: "evidence",
-          origin: "qdrant_rag",
+          corpusOrigin: "sourced",
+          origin: qItem.origin || "qdrant_rag",
         });
 
         uiCitations.push({
@@ -126,10 +171,11 @@ export function buildEvidencePack({
           tier: auth.tier,
           authorityTier: (auth.tier || "tier_4_general_web").toUpperCase(),
           snippet: cleanText.substring(0, 140) + "...",
+          corpusOrigin: "sourced",
         });
       }
 
-      // If debate item also contained criticism or counterArgument alongside stats, capture the discourse facet
+      // If sourced item also carried synthetic counterArgument, send that strictly to discourse (never factual evidence)
       if (qItem.counterArgument && qItem.statsAndFacts) {
         const cleanArg = cleanForSpokenContext(qItem.counterArgument);
         const cleanClaim = cleanForSpokenContext(qItem.criticism || "");
@@ -142,6 +188,10 @@ export function buildEvidencePack({
             whataboutism: cleanForSpokenContext(qItem.whataboutism || ""),
             sourceName: "Public Debate & Discourse",
             category: "discourse",
+            corpusOrigin: "synthetic",
+            origin: "synthetic",
+            authorityScore: null,
+            isPrimary: false,
           });
         }
       }
@@ -154,6 +204,7 @@ export function buildEvidencePack({
       const cleanArg = cleanForSpokenContext(dItem.counterArgument || dItem.argument || "");
       const cleanClaim = cleanForSpokenContext(dItem.criticism || dItem.claim || "");
       if (cleanArg.length > 15 || cleanClaim.length > 15) {
+        const dOrigin = dItem.corpusOrigin || (String(dItem.origin || "").toLowerCase() === "synthetic" ? "synthetic" : "discourse");
         rawDiscourse.push({
           topic: dItem.topic || topic,
           perspective: dItem.perspective || (cleanArg ? "Supporter / Rebuttal" : "Critical Viewpoint"),
@@ -163,6 +214,10 @@ export function buildEvidencePack({
           speaker: dItem.speaker || dItem.leader || null,
           sourceName: dItem.sourceName || "Public Debate & Discourse",
           category: "discourse",
+          corpusOrigin: dOrigin,
+          origin: dItem.origin || dOrigin,
+          authorityScore: null,
+          isPrimary: false,
         });
       }
     });
@@ -238,7 +293,7 @@ export function buildEvidencePack({
     } else {
       confidenceLevel = "LOW";
     }
-  } else if (topDiscourse.length > 0) {
+  } else if (topDiscourse.some((d) => d.corpusOrigin !== "synthetic")) {
     confidenceLevel = "MEDIUM";
   }
 
@@ -273,7 +328,8 @@ export function buildEvidencePack({
     if (topDiscourse.length > 0) {
       spokenEvidenceContext += `\n-- RETRIEVED PUBLIC DISCOURSE & PERSPECTIVES --\n`;
       topDiscourse.forEach((dItem, idx) => {
-        spokenEvidenceContext += `${idx + 1}. [Perspective: ${dItem.perspective}]`;
+        const originTag = dItem.corpusOrigin === "synthetic" ? "[SYNTHETIC / UNVERIFIED] " : "";
+        spokenEvidenceContext += `${idx + 1}. ${originTag}[Perspective: ${dItem.perspective}]`;
         if (dItem.claim) spokenEvidenceContext += ` Claim/Topic: "${dItem.claim}".`;
         if (dItem.argument) spokenEvidenceContext += ` Argument: "${dItem.argument}".`;
         if (dItem.whataboutism) spokenEvidenceContext += ` Historical Contrast: "${dItem.whataboutism}".`;
@@ -313,4 +369,6 @@ export function buildEvidencePack({
 export default {
   buildEvidencePack,
   cleanForSpokenContext,
+  sanitizeCitationUrl,
+  classifyCorpusOrigin,
 };

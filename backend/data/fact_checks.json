@@ -6,7 +6,8 @@
     "claim": "DBT and certain flagship schemes started under NDA",
     "context": "Various speeches claiming originality of Direct Benefit Transfer",
     "fact_check_summary": "Partially misleading. DBT was launched in January 2013 under UPA. Scale expanded significantly later.",
-    "source_type": "Fact-check by The Wire and government records"
+    "source_type": "Fact-check by The Wire and government records",
+    "origin": "synthetic"
   },
   {
     "id": "misleading_09",
@@ -15,7 +16,8 @@
     "claim": "Nehru said ‘I am English by education, Muslim by culture and Hindu by accident of birth’",
     "context": "Multiple occasions including TV debates and social media",
     "fact_check_summary": "No historical evidence. Historians and archives found no such statement by Nehru.",
-    "source_type": "Multiple fact-checks including Alt News and The Wire"
+    "source_type": "Multiple fact-checks including Alt News and The Wire",
+    "origin": "synthetic"
   },
   {
     "id": "misleading_05",
@@ -24,7 +26,8 @@
     "claim": "Massive job creation (e.g., 2 crore jobs per year or far higher than UPA)",
     "context": "Repeated economic claims 2014–2024",
     "fact_check_summary": "Contested. Official figures often differ from CMIE and NSSO data showing high unemployment periods and definitional issues (minimal work counted as employed).",
-    "source_type": "CMIE, NSSO, FactChecker.in analyses"
+    "source_type": "CMIE, NSSO, FactChecker.in analyses",
+    "origin": "synthetic"
   },
   {
     "id": "misleading_12",
@@ -33,7 +36,8 @@
     "claim": "Congress manifesto is for Pakistan or prioritises Muslims exclusively",
     "context": "2024 Lok Sabha campaign (Himanta Biswa Sarma and others)",
     "fact_check_summary": "Misleading interpretation. Manifesto focused on raising reservation cap for SC/ST/OBC and did not propose religion-based exclusive benefits as claimed.",
-    "source_type": "Fact-check by The Quint"
+    "source_type": "Fact-check by The Quint",
+    "origin": "synthetic"
   },
   {
     "id": "misleading_13",
@@ -42,7 +46,8 @@
     "claim": "Congress stopped criticising Adani-Ambani after election notification (implying a deal)",
     "context": "May 2024 campaign speeches",
     "fact_check_summary": "False. Congress and Rahul Gandhi continued criticism after the notification.",
-    "source_type": "Fact-check by The Wire and The Quint"
+    "source_type": "Fact-check by The Wire and The Quint",
+    "origin": "synthetic"
   },
   {
     "id": "misleading_14",
@@ -51,7 +56,8 @@
     "claim": "PM Modi is the first head of state to visit Kumbh",
     "context": "January 2019 after Modi’s Kumbh visit",
     "fact_check_summary": "False. Previous prime ministers and heads of state had visited Kumbh Melas.",
-    "source_type": "Alt News and historical records"
+    "source_type": "Alt News and historical records",
+    "origin": "synthetic"
   },
   {
     "id": "misleading_01",
@@ -60,7 +66,8 @@
     "claim": "Vajpayee was a passenger on India’s first ever metro",
     "context": "Speech inaugurating Delhi Metro Magenta line, December 2017",
     "fact_check_summary": "False. Kolkata Metro was India’s first (foundation 1972, operations 1984). Delhi Metro was the second.",
-    "source_type": "Fact-check by The Wire and others"
+    "source_type": "Fact-check by The Wire and others",
+    "origin": "synthetic"
   },
   {
     "id": "misleading_04",
@@ -69,7 +76,8 @@
     "claim": "Demonetisation eliminated black money and curbed terrorism",
     "context": "Post-2016 justifications and later claims",
     "fact_check_summary": "Largely contradicted by RBI data showing approximately 99% of demonetised currency returned to the system. Limited evidence of sustained impact on black money or terrorism funding.",
-    "source_type": "RBI reports and multiple fact-checks"
+    "source_type": "RBI reports and multiple fact-checks",
+    "origin": "synthetic"
   },
   {
     "id": "misleading_08",
@@ -78,7 +86,8 @@
     "claim": "Rajasthan government halted student buses from Kota until UP paid Rs 19 lakh fuel dues",
     "context": "COVID-19 lockdown period, 2020",
     "fact_check_summary": "False. Cheque was dated after the last buses had already left. Timing did not match.",
-    "source_type": "Alt News / The Wire fact-check"
+    "source_type": "Alt News / The Wire fact-check",
+    "origin": "synthetic"
   },
   {
     "id": "misleading_11",
@@ -87,7 +96,8 @@
     "claim": "Power supply discrimination (electricity during Ramzan but not Diwali)",
     "context": "2017 speech",
     "fact_check_summary": "Contradicted by official power supply data showing higher or comparable supply during Diwali period.",
-    "source_type": "Fact-check by The Wire using official statistics"
+    "source_type": "Fact-check by The Wire using official statistics",
+    "origin": "synthetic"
   },
   {
     "id": "misleading_03",
@@ -96,7 +106,8 @@
     "claim": "Modi stopped the Russia-Ukraine war (‘War rukwa di’)",
     "context": "2024 election advertisements and campaign material",
     "fact_check_summary": "Misleading exaggeration. India conducted evacuations and pursued strategic autonomy, but the war continued. MEA clarified the claim overstated India’s role.",
-    "source_type": "Fact-check by The Quint and MEA statements"
+    "source_type": "Fact-check by The Quint and MEA statements",
+    "origin": "synthetic"
   },
   {
     "id": "misleading_02",
@@ -105,7 +116,8 @@
     "claim": "Manmohan Singh said Muslims have the first right over India’s resources",
     "context": "Repeated in 2024 election speeches (e.g., Banswara)",
     "fact_check_summary": "Out of context. Full 2009 statement referred to SCs, STs, OBCs and minorities (particularly Muslims) having first claim on resources for development plans.",
-    "source_type": "Fact-check by The Quint, Alt News, archived PMO text"
+    "source_type": "Fact-check by The Quint, Alt News, archived PMO text",
+    "origin": "synthetic"
   },
   {
     "id": "misleading_07",
@@ -114,7 +126,8 @@
     "claim": "Protesters raised ‘Pakistan Zindabad’ slogans in Lucknow anti-CAA rally",
     "context": "December 2019 tweet with video",
     "fact_check_summary": "False. Audio analysis showed protesters saying ‘Kashif saab zindabad’, not Pakistan Zindabad.",
-    "source_type": "Alt News fact-check"
+    "source_type": "Alt News fact-check",
+    "origin": "synthetic"
   },
   {
     "id": "misleading_06",
@@ -123,7 +136,8 @@
     "claim": "Shaheen Bagh protesters were paid and given biryani",
     "context": "January 2020 tweets during anti-CAA protests",
     "fact_check_summary": "Baseless. Collaborative investigation by Alt News and Newslaundry found no evidence supporting the claim.",
-    "source_type": "Alt News / Newslaundry fact-check"
+    "source_type": "Alt News / Newslaundry fact-check",
+    "origin": "synthetic"
   },
   {
     "id": "misleading_15",
@@ -132,6 +146,7 @@
     "claim": "Ayushman Bharat covered 50 crore Indians (early claims)",
     "context": "2019 manifesto and speeches",
     "fact_check_summary": "Inflated at the time. Early official data showed far fewer actual treatments and cards issued than claimed.",
-    "source_type": "FactChecker.in analysis of 2019 manifesto"
+    "source_type": "FactChecker.in analysis of 2019 manifesto",
+    "origin": "synthetic"
   }
 ]

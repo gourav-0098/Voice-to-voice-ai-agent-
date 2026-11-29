@@ -17,7 +17,8 @@
       "ambani",
       "ibc",
       "npa reduction"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "cultural_revival_10",
@@ -36,7 +37,8 @@
       "kashi vishwanath",
       "spiritual tourism",
       "civilizational pride"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "digital_infrastructure_03",
@@ -55,7 +57,8 @@
       "jam trinity",
       "direct benefit transfer",
       "financial inclusion"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "economic_growth_05",
@@ -74,7 +77,8 @@
       "gdp",
       "macroeconomics",
       "fragile five"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "evm_election_integrity_09",
@@ -93,7 +97,8 @@
       "vvpat",
       "electoral integrity",
       "booth capturing"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "foreign_policy_01",
@@ -113,7 +118,8 @@
       "energy security",
       "quad",
       "brics"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "national_security_02",
@@ -132,7 +138,8 @@
       "jammu kashmir",
       "counter terrorism",
       "panchayati raj"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_01",
@@ -153,7 +160,8 @@
       "lutyens_lobby",
       "infrastructure",
       "deshbhakt"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_02",
@@ -174,7 +182,8 @@
       "unicorn",
       "pappu_gang",
       "entitlement"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_03",
@@ -195,7 +204,8 @@
       "vishwa_guru",
       "western_bias",
       "emergency"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_04",
@@ -216,7 +226,8 @@
       "kavach",
       "70_year_neglect",
       "modernization"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_05",
@@ -237,7 +248,8 @@
       "500_year_wait",
       "dharmic_tourism",
       "heritage"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_06",
@@ -258,7 +270,8 @@
       "booth_capturing",
       "fair_elections",
       "supreme_court"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_07",
@@ -279,7 +292,8 @@
       "cash_recovery",
       "accountability",
       "pmla"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_08",
@@ -300,7 +314,8 @@
       "vishwa_guru",
       "g20",
       "quad"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_09",
@@ -321,7 +336,8 @@
       "bharatmala",
       "peace_agreements",
       "afspa"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_10",
@@ -342,7 +358,8 @@
       "kaam_bolta_hai",
       "direct_communication",
       "zero_holiday"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_100",
@@ -363,7 +380,8 @@
       "41_percent_share",
       "niti_aayog",
       "flexi_funds"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_101",
@@ -384,7 +402,8 @@
       "national_champions",
       "ibc",
       "npa"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_102",
@@ -403,7 +422,8 @@
       "illegal_encroachment",
       "rule_of_law",
       "mafia_crackdown"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_103",
@@ -422,7 +442,8 @@
       "property_transparency",
       "land_grab",
       "equal_law"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_104",
@@ -441,7 +462,8 @@
       "uniform_policy",
       "education_first",
       "institutional_discipline"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_105",
@@ -460,7 +482,8 @@
       "secularism",
       "sabka_saath",
       "civilizational_heritage"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_106",
@@ -479,7 +502,8 @@
       "muslim_women_rights",
       "gender_justice",
       "shah_bano"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_107",
@@ -498,7 +522,8 @@
       "free_temples",
       "hrce_act",
       "temple_economy"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_108",
@@ -517,7 +542,8 @@
       "population_control",
       "border_security",
       "sustainable_india"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_109",
@@ -537,7 +563,8 @@
       "colonial_hangover",
       "macaulay",
       "justice_delivery"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_11",
@@ -558,7 +585,8 @@
       "middle_class_sacrifice",
       "global_lng",
       "smoke_free"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_110",
@@ -578,7 +606,8 @@
       "article_370",
       "zojila_tunnel",
       "border_security"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_111",
@@ -598,7 +627,8 @@
       "space_economy",
       "south_pole",
       "scientific_pride"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_112",
@@ -618,7 +648,8 @@
       "tops_scheme",
       "sports_infrastructure",
       "cwg_scam"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_113",
@@ -637,7 +668,8 @@
       "soft_power",
       "united_nations",
       "civilizational_pride"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_114",
@@ -656,7 +688,8 @@
       "ayush",
       "who_jamnagar",
       "traditional_medicine"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_115",
@@ -676,7 +709,8 @@
       "tata_semiconductor",
       "micron",
       "chip_manufacturing"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_116",
@@ -695,7 +729,8 @@
       "fame_scheme",
       "electric_vehicles",
       "green_mobility"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_117",
@@ -714,7 +749,8 @@
       "ken_betwa",
       "bundelkhand_water",
       "irrigation"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_118",
@@ -733,7 +769,8 @@
       "asset_monetisation",
       "capital_recycling",
       "infrastructure_capex"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_119",
@@ -752,7 +789,8 @@
       "gig_workers_security",
       "ease_of_business",
       "formalization"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_12",
@@ -773,7 +811,8 @@
       "leakage_elimination",
       "fiscal_discipline",
       "revdi_culture"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_120",
@@ -792,7 +831,8 @@
       "central_vista",
       "sengol",
       "architectural_sovereignty"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_121",
@@ -811,7 +851,8 @@
       "sardar_patel",
       "kevadia",
       "tourism_economy"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_122",
@@ -830,7 +871,8 @@
       "varanasi_corridor",
       "ganga_ghat",
       "dharmic_tourism"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_123",
@@ -850,7 +892,8 @@
       "himalayan_infra",
       "kedarnath",
       "lac_connectivity"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_124",
@@ -870,7 +913,8 @@
       "shinkansen",
       "tech_transfer",
       "high_speed_rail"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_125",
@@ -889,7 +933,8 @@
       "regional_connectivity",
       "airport_expansion",
       "aviation_boom"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_126",
@@ -909,7 +954,8 @@
       "expressway",
       "nitin_gadkari",
       "fastag"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_127",
@@ -929,7 +975,8 @@
       "turnaround_time",
       "vizhinjam",
       "maritime"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_128",
@@ -948,7 +995,8 @@
       "national_waterway_1",
       "ganga_cargo",
       "logistics_savings"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_129",
@@ -967,7 +1015,8 @@
       "ulip",
       "logistics_index",
       "supply_chain"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_13",
@@ -988,7 +1037,8 @@
       "tax_formalization",
       "logistics_savings",
       "check_posts"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_130",
@@ -1007,7 +1057,8 @@
       "gis_planning",
       "multimodal",
       "infrastructure_speed"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_131",
@@ -1027,7 +1078,8 @@
       "api_manufacturing",
       "china_dependence",
       "penicillin_g"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_132",
@@ -1046,7 +1098,8 @@
       "diagnostic_parks",
       "medtech_pli",
       "healthcare_infra"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_133",
@@ -1065,7 +1118,8 @@
       "textile_parks",
       "garment_exports",
       "mmf_textiles"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_134",
@@ -1084,7 +1138,8 @@
       "china_import_drop",
       "atmanirbhar_toys",
       "bis_standards"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_135",
@@ -1103,7 +1158,8 @@
       "leather_clusters",
       "non_leather_shoes",
       "manufacturing"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_136",
@@ -1122,7 +1178,8 @@
       "kisan_drone",
       "drone_didi",
       "defense_drones"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_137",
@@ -1142,7 +1199,8 @@
       "skyroot",
       "agnikul",
       "private_space"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_138",
@@ -1161,7 +1219,8 @@
       "qubits",
       "deep_tech",
       "scientific_frontier"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_139",
@@ -1180,7 +1239,8 @@
       "data_privacy",
       "big_tech_penalties",
       "data_sovereignty"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_14",
@@ -1201,7 +1261,8 @@
       "tax_base_expansion",
       "upi_revolution",
       "black_money"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_140",
@@ -1220,7 +1281,8 @@
       "open_network",
       "ecommerce_democratization",
       "local_kirana"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_141",
@@ -1239,7 +1301,8 @@
       "fintech_inclusion",
       "consent_architecture",
       "digital_credit"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_142",
@@ -1258,7 +1321,8 @@
       "transparent_procurement",
       "msme_orders",
       "direct_purchase"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_143",
@@ -1277,7 +1341,8 @@
       "drone_survey",
       "property_cards",
       "rural_land_rights"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_144",
@@ -1296,7 +1361,8 @@
       "homebuyer_protection",
       "escrow_account",
       "real_estate_discipline"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_145",
@@ -1315,7 +1381,8 @@
       "political_funding",
       "banking_kyc",
       "clean_funding"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_146",
@@ -1335,7 +1402,8 @@
       "malacca_strait",
       "naval_airbase",
       "transshipment"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_147",
@@ -1354,7 +1422,8 @@
       "matsya_6000",
       "samudrayaan",
       "polymetallic_nodules"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_148",
@@ -1373,7 +1442,8 @@
       "pucca_ghar",
       "housing_for_all",
       "women_empowerment"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_149",
@@ -1393,7 +1463,8 @@
       "bipin_rawat",
       "jointness",
       "military_doctrine"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_15",
@@ -1414,7 +1485,8 @@
       "banking_reform",
       "insolvency_code",
       "wilful_defaulters"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_150",
@@ -1433,7 +1505,8 @@
       "amrit_kaal",
       "long_term_vision",
       "global_powerhouse"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_16",
@@ -1454,7 +1527,8 @@
       "global_phenomenon",
       "import_cover",
       "taper_tantrum"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_17",
@@ -1475,7 +1549,8 @@
       "core_inflation",
       "cpi_target",
       "supply_chain"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_18",
@@ -1496,7 +1571,8 @@
       "middle_class_relief",
       "tax_simplification",
       "retrospective_tax"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_19",
@@ -1517,7 +1593,8 @@
       "investor_protection",
       "g20_framework",
       "blockchain"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_20",
@@ -1538,7 +1615,8 @@
       "apmc_reform",
       "wto_compliance",
       "procurement_record"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_21",
@@ -1559,7 +1637,8 @@
       "farmer_engagement",
       "voluntary_adoption",
       "committee"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_22",
@@ -1580,7 +1659,8 @@
       "soil_health",
       "income_support",
       "irrigation"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_23",
@@ -1601,7 +1681,8 @@
       "11_crore_beneficiaries",
       "zero_leakage",
       "empowerment"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_24",
@@ -1622,7 +1703,8 @@
       "nano_urea",
       "supply_chain",
       "genuine_farmer"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_25",
@@ -1643,7 +1725,8 @@
       "satellite_imagery",
       "49_million_covered",
       "tech_enabled"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_26",
@@ -1664,7 +1747,8 @@
       "water_bodies",
       "micro_irrigation",
       "groundwater_recharge"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_27",
@@ -1685,7 +1769,8 @@
       "organic_exports",
       "bio_input",
       "sustainable"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_28",
@@ -1706,7 +1791,8 @@
       "export_management",
       "domestic_availability",
       "strategic_reserves"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_29",
@@ -1727,7 +1813,8 @@
       "market_access",
       "dispute_resolution",
       "formalization"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_30",
@@ -1748,7 +1835,8 @@
       "service_fund",
       "corporate_tieups",
       "modernization"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_31",
@@ -1769,7 +1857,8 @@
       "taxpayer_savings",
       "npa_reduction",
       "digital_banking"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_32",
@@ -1790,7 +1879,8 @@
       "360_appraisal",
       "e_hrms",
       "talent_pathway"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_33",
@@ -1811,7 +1901,8 @@
       "gcc_expansion",
       "product_companies",
       "digital_economy"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_34",
@@ -1832,7 +1923,8 @@
       "semiconductor_fabs",
       "defense_production",
       "fdi_record"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_35",
@@ -1853,7 +1945,8 @@
       "emergency_credit",
       "procurement_support",
       "credit_access"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_36",
@@ -1874,7 +1967,8 @@
       "job_creation",
       "market_correction",
       "ecosystem"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_37",
@@ -1895,7 +1989,8 @@
       "e_shram",
       "platform_jobs",
       "urban_employment"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_38",
@@ -1916,7 +2011,8 @@
       "ins_vikrant",
       "offset_clauses",
       "defense_exports"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_39",
@@ -1937,7 +2033,8 @@
       "offset_obligations",
       "cag_report",
       "emergency_purchase"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_40",
@@ -1958,7 +2055,8 @@
       "service_fund",
       "retention_pathway",
       "modernization"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_41",
@@ -1979,7 +2077,8 @@
       "20_lakh_beneficiaries",
       "echs",
       "promise_fulfilled"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_42",
@@ -2000,7 +2099,8 @@
       "pl casualties",
       "depsang",
       "doklam"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_43",
@@ -2021,7 +2121,8 @@
       "zero_tolerance",
       "terror_funding",
       "border_fencing"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_44",
@@ -2042,7 +2143,8 @@
       "ins_vikrant",
       "defense_exports",
       "offset"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_45",
@@ -2063,7 +2165,8 @@
       "sagar_prahari",
       "maritime_awareness",
       "26_11_lessons"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_46",
@@ -2084,7 +2187,8 @@
       "chinese_apps_ban",
       "critical_infrastructure",
       "data_sovereignty"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_47",
@@ -2105,7 +2209,8 @@
       "tejas",
       "ins_vikrant",
       "indigenous_platforms"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_48",
@@ -2126,7 +2231,8 @@
       "pension_budget",
       "polyclinics",
       "digital_health"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_49",
@@ -2147,7 +2253,8 @@
       "ev_policy",
       "cng_penetration",
       "aqi_monitoring"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_50",
@@ -2168,7 +2275,8 @@
       "in_situ_management",
       "biomass_plants",
       "air_quality"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_51",
@@ -2189,7 +2297,8 @@
       "ghats_developed",
       "dolphin_population",
       "water_quality"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_52",
@@ -2210,7 +2319,8 @@
       "urban_forest",
       "miyawaki",
       "green_cover"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_53",
@@ -2231,7 +2341,8 @@
       "wind_energy",
       "per_capita_emissions",
       "equity_principle"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_54",
@@ -2252,7 +2363,8 @@
       "enforcement",
       "plastic_free",
       "awareness"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_55",
@@ -2273,7 +2385,8 @@
       "import_reduction",
       "renewable_transition",
       "emission_norms"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_56",
@@ -2294,7 +2407,8 @@
       "water_logging",
       "sponge_city",
       "storm_water"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_57",
@@ -2315,7 +2429,8 @@
       "mortality_reduction",
       "urban_heat",
       "awareness"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_58",
@@ -2336,7 +2451,8 @@
       "biodiversity",
       "reintroduction",
       "ecosystem"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_59",
@@ -2357,7 +2473,8 @@
       "cashless",
       "empanelled_hospitals",
       "catastrophic_coverage"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_60",
@@ -2378,7 +2495,8 @@
       "doctor_production",
       "pg_seats",
       "medical_infrastructure"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_61",
@@ -2399,7 +2517,8 @@
       "ppp_mode",
       "rural_posting",
       "doctor_ratio"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_62",
@@ -2420,7 +2539,8 @@
       "who_gmp",
       "affordable_healthcare",
       "quality_certified"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_63",
@@ -2441,7 +2561,8 @@
       "indigenous_vaccines",
       "lives_saved",
       "global_largest"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_64",
@@ -2462,7 +2583,8 @@
       "oxygen_express",
       "preparedness",
       "10x_increase"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_65",
@@ -2483,7 +2605,8 @@
       "awareness",
       "primary_healthcare",
       "nmhp"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_66",
@@ -2504,7 +2627,8 @@
       "anganwadis",
       "fortified_rice",
       "anemia"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_67",
@@ -2525,7 +2649,8 @@
       "rapid_diagnostics",
       "dengue_mortality",
       "integrated_management"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_68",
@@ -2546,7 +2671,8 @@
       "jci_accredited",
       "ayushman_coverage",
       "world_class"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_69",
@@ -2567,7 +2693,8 @@
       "transparency",
       "malpractice_reduction",
       "counseling"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_70",
@@ -2588,7 +2715,8 @@
       "150_increase",
       "quality_focus",
       "research_funding"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_71",
@@ -2609,7 +2737,8 @@
       "school_digitalization",
       "diksha",
       "bridge_courses"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_72",
@@ -2630,7 +2759,8 @@
       "wifi_hotspots",
       "data_affordability",
       "bridge_courses"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_73",
@@ -2651,7 +2781,8 @@
       "mughal_chapters",
       "expert_committee",
       "periodic_review"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_74",
@@ -2672,7 +2803,8 @@
       "25_thousand_schools",
       "ancient_texts",
       "cultural_preservation"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_75",
@@ -2693,7 +2825,8 @@
       "scholarship_coverage",
       "education_loan",
       "global_rankings"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_76",
@@ -2714,7 +2847,8 @@
       "innovation",
       "reverse_brain_drain",
       "academia_industry"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_77",
@@ -2735,7 +2869,8 @@
       "placement_rate",
       "sector_skill_councils",
       "apprenticeship"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_78",
@@ -2756,7 +2891,8 @@
       "digital_training",
       "quality_check",
       "samagra_shiksha"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_79",
@@ -2777,7 +2913,8 @@
       "water_management",
       "citizen_engagement",
       "quality_of_life"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_80",
@@ -2798,7 +2935,8 @@
       "behavior_change",
       "health_outcomes",
       "sustainability"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_81",
@@ -2819,7 +2957,8 @@
       "connectivity",
       "all_weather",
       "rural_economy"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_82",
@@ -2840,7 +2979,8 @@
       "tier_2_coverage",
       "metroneo",
       "last_mile"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_83",
@@ -2861,7 +3001,8 @@
       "modernization",
       "investment",
       "competition"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_84",
@@ -2882,7 +3023,8 @@
       "tier_2_connectivity",
       "revenue_sharing",
       "efficiency"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_85",
@@ -2903,7 +3045,8 @@
       "data_security",
       "spectrum_auction",
       "fastest_globally"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_86",
@@ -2924,7 +3067,8 @@
       "universal_access",
       "renewable_microgrids",
       "power_for_all"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_87",
@@ -2945,7 +3089,8 @@
       "rural_women",
       "quality_testing",
       "har_ghar_nal"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_88",
@@ -2966,7 +3111,8 @@
       "segregation",
       "circular_economy",
       "garbage_mountains"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_89",
@@ -2987,7 +3133,8 @@
       "triple_talaq_ban",
       "empowerment",
       "merit_based"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_90",
@@ -3008,7 +3155,8 @@
       "legal_framework",
       "constitutional",
       "genuine_marriage"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_91",
@@ -3029,7 +3177,8 @@
       "nrc_draft",
       "illegal_immigration",
       "national_security"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_92",
@@ -3050,7 +3199,8 @@
       "law_enforcement",
       "political_rhetoric",
       "accountability"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_93",
@@ -3071,7 +3221,8 @@
       "fake_news",
       "awareness",
       "declining"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_94",
@@ -3092,7 +3243,8 @@
       "constitutional",
       "consultation",
       "goa_model"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_95",
@@ -3113,7 +3265,8 @@
       "domicile",
       "terrorism_down",
       "development"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_96",
@@ -3134,7 +3287,8 @@
       "security_measure",
       "digital_services",
       "fiber_optic"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_97",
@@ -3155,7 +3309,8 @@
       "rarely_used",
       "review",
       "conviction_rate"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_98",
@@ -3176,7 +3331,8 @@
       "vacancies",
       "njac",
       "transparency"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "persona_topic_99",
@@ -3197,7 +3353,8 @@
       "cyber_security",
       "baseless_allegations",
       "radia_tapes"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "press_freedom_democracy_08",
@@ -3217,7 +3374,8 @@
       "rsf",
       "western bias",
       "electoral participation"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "railways_infrastructure_06",
@@ -3237,7 +3395,8 @@
       "capex",
       "national highways",
       "kavach"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "welfare_delivery_04",
@@ -3256,7 +3415,8 @@
       "jal jeevan mission",
       "pm awas yojana",
       "saturation governance"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "modi_foreign_policy_boss",
@@ -3279,7 +3439,8 @@
       "russia ukraine ceasefire",
       "g20",
       "diplomacy"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "fuel_prices_russia_crude_pride",
@@ -3301,7 +3462,8 @@
       "russia crude",
       "inflation",
       "mehangai"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "article_370_ram_mandir_resolutions",
@@ -3323,7 +3485,8 @@
       "stone pelting",
       "civilizational pride",
       "ayodhya"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "startups_mudra_youth_empowerment",
@@ -3346,7 +3509,8 @@
       "digital india",
       "naukri",
       "rojgar"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "western_rankings_toolkit_debunk",
@@ -3368,7 +3532,8 @@
       "toolkit",
       "80 crore ration",
       "soros"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "internal_security_surgical_strike",
@@ -3391,7 +3556,8 @@
       "defense exports",
       "26/11",
       "uri"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "welfare_delivery_jam_trinity_15p",
@@ -3414,7 +3580,8 @@
       "15 paise",
       "rajiv gandhi",
       "modi ki guarantee"
-    ]
+    ],
+    "origin": "synthetic"
   },
   {
     "id": "url_ingest_001_an_anatomy_of_anti_caa_protests",
@@ -3437,7 +3604,8 @@
     ],
     "source_url": "https://www.thehindu.com/opinion/op-ed/an-anatomy-of-anti-caa-protests/article30446145.ece",
     "publisher": "The Hindu",
-    "authority": 0.83
+    "authority": 0.83,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_002_if_modi_government_violently_cra",
@@ -3460,7 +3628,8 @@
     ],
     "source_url": "https://indianexpress.com/article/opinion/columns/caa-nrc-protests-constitution-of-india-bjp-6238270/",
     "publisher": "The Indian Express",
-    "authority": 0.82
+    "authority": 0.82,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_003_nearly_seven_months_after_delhi",
@@ -3483,7 +3652,8 @@
     ],
     "source_url": "https://indianexpress.com/article/opinion/columns/delhi-riots-chargesheet-caa-protests-nrc-hindu-muslim-violence-6594845/",
     "publisher": "The Indian Express",
-    "authority": 0.82
+    "authority": 0.82,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_004_bjp_slammed_over_caa_nrc_and_npr",
@@ -3506,7 +3676,8 @@
     ],
     "source_url": "https://www.thehindu.com/news/national/andhra-pradesh/bjp-slammed-over-caa-nrc-and-npr/article31009738.ece",
     "publisher": "The Hindu",
-    "authority": 0.83
+    "authority": 0.83,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_005_swamy_terms_demonetisation_a_fai",
@@ -3528,7 +3699,8 @@
     ],
     "source_url": "https://www.theweek.in/news/biz-tech/2018/04/09/swamy-terms-demonetisation-failure-gst-nightmare-present.html",
     "publisher": "The Week",
-    "authority": 0.82
+    "authority": 0.82,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_006_demonetisation_gst_impact_on_eco",
@@ -3550,7 +3722,8 @@
     ],
     "source_url": "https://www.firstpost.com/business/demonetisation-gst-has-hurt-indias-economic-growth-crimped-rural-spending-says-india-inc-4087073.html",
     "publisher": "Firstpost",
-    "authority": 0.82
+    "authority": 0.82,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_007_these_are_modi_s_biggest_failure",
@@ -3573,7 +3746,8 @@
     ],
     "source_url": "https://theprint.in/opinion/these-are-modis-biggest-failures-a-data-analyst-on-why-he-is-quitting-bjp/71533/",
     "publisher": "The Print",
-    "authority": 0.82
+    "authority": 0.82,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_008_when_modi_govt_rbi_told_half_tru",
@@ -3596,7 +3770,8 @@
     ],
     "source_url": "https://www.reporters-collective.in/the-assurance-project/when-modi-govt-rbi-told-half-truths-and-lies-to-downplay-damage-to-small-businesses",
     "publisher": "Reporters Collective",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_009_pm_is_champion_of_corruption_rah",
@@ -3619,7 +3794,8 @@
     ],
     "source_url": "https://www.hindustantimes.com/india-news/pm-is-champion-of-corruption-rahul-gandhi-claims-modi-interview-scripted-101713330652749.html",
     "publisher": "Hindustan Times",
-    "authority": 0.85
+    "authority": 0.85,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_010_showmanship_no_real_substance_r",
@@ -3641,7 +3817,8 @@
     ],
     "source_url": "https://timesofindia.indiatimes.com/india/dum-nahi-hai-rahul-gandhi-mocks-pm-modi-says-hes-not-a-big-problem-bjp-reacts/articleshow/122903547.cms",
     "publisher": "Times of India",
-    "authority": 0.85
+    "authority": 0.85,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_011_rahul_gandhi_questions_india_pm",
@@ -3664,7 +3841,8 @@
     ],
     "source_url": "https://www.bbc.com/news/articles/cy0zn6gy7zjo",
     "publisher": "BBC",
-    "authority": 0.85
+    "authority": 0.85,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_012_india_election_2024_why_modi_fai",
@@ -3687,7 +3865,8 @@
     ],
     "source_url": "https://www.bbc.com/news/articles/c977g8gl5q2o",
     "publisher": "BBC",
-    "authority": 0.85
+    "authority": 0.85,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_013_bbc_india_reporters_on_why_some",
@@ -3710,7 +3889,8 @@
     ],
     "source_url": "https://www.bbc.com/news/articles/c5113nvjevxo",
     "publisher": "BBC",
-    "authority": 0.85
+    "authority": 0.85,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_014_can_indian_democracy_survive_mod",
@@ -3733,7 +3913,8 @@
     ],
     "source_url": "https://freedomhouse.org/article/can-indian-democracy-survive-modis-hindu-nationalist-agenda",
     "publisher": "Freedom House",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_015_opinion_in_india_it_has_become_d",
@@ -3756,7 +3937,8 @@
     ],
     "source_url": "https://scroll.in/article/990352/opinion-in-india-it-has-become-difficult-to-tell-apart-the-left-the-liberal-and-the-right",
     "publisher": "Scroll.in",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_016_2019_results_is_bjp_s_return_for",
@@ -3779,7 +3961,8 @@
     ],
     "source_url": "https://scroll.in/article/924530/does-the-bjp-s-victory-prove-that-liberalism-is-dead-in-india",
     "publisher": "Scroll.in",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_017_why_the_rise_of_godi_media_is_a",
@@ -3802,7 +3985,8 @@
     ],
     "source_url": "https://scroll.in/article/1077310/why-the-rise-of-godi-media-is-a-disaster-for-indian-democracy-and-economic-growth",
     "publisher": "Scroll.in",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_018_the_bjp_and_nathuram_godse",
@@ -3825,7 +4009,8 @@
     ],
     "source_url": "https://frontline.thehindu.com/books/the-bjp-and-nathuram-godse/article4328688.ece",
     "publisher": "Frontline (The Hindu)",
-    "authority": 0.83
+    "authority": 0.83,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_019_rss_gandhi_s_murder",
@@ -3848,7 +4033,8 @@
     ],
     "source_url": "https://frontline.thehindu.com/the-nation/rss-amp-gandhis-murder/article64755993.ece",
     "publisher": "Frontline (The Hindu)",
-    "authority": 0.83
+    "authority": 0.83,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_020_gandhi_s_assassin_helped_build_t",
@@ -3871,7 +4057,8 @@
     ],
     "source_url": "https://jacobin.com/2023/02/mahatma-gandhi-assassin-nathuram-godse-rss-bjp-narendra-modi-hindu-nationalism",
     "publisher": "Jacobin",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_021_nathuram_godse_the_rss_and_the_m",
@@ -3894,7 +4081,8 @@
     ],
     "source_url": "https://southasia.ucla.edu/history-politics/hindu-rashtra/nathuram-godse-rss-murder-gandhi/",
     "publisher": "UCLA MANAS",
-    "authority": 0.88
+    "authority": 0.88,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_022_review_in_india_modi_s_bjp_tears",
@@ -3917,7 +4105,8 @@
     ],
     "source_url": "https://foreignpolicy.com/2023/07/15/india-nehru-history-myths-modi-bjp-politics-review/",
     "publisher": "Foreign Policy",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_023_nehru_s_enduring_idea_of_india_a",
@@ -3940,7 +4129,8 @@
     ],
     "source_url": "https://www.theindianpanorama.news/opinion/perspective/nehrus-enduring-idea-of-india-a-legacy-under-siege/",
     "publisher": "The Indian Panorama",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_024_negating_nehru_s_legacy",
@@ -3963,7 +4153,8 @@
     ],
     "source_url": "https://www.thehindu.com/opinion/letters/negating-nehrus-legacy/article30778521.ece",
     "publisher": "The Hindu",
-    "authority": 0.83
+    "authority": 0.83,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_025_bjp_hates_nehru_and_his_legacy_n",
@@ -3986,7 +4177,8 @@
     ],
     "source_url": "https://www.nationalheraldindia.com/opinion/bjp-hates-nehru-and-his-legacy-not-the-congress-its-leaders-or-even-its-policies",
     "publisher": "National Herald",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_026_rafale_deal_why_french_jets_are",
@@ -4009,7 +4201,8 @@
     ],
     "source_url": "https://www.bbc.com/news/world-asia-india-45636806",
     "publisher": "BBC",
-    "authority": 0.85
+    "authority": 0.85,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_027_rafale_why_is_narendra_modi_s_fl",
@@ -4032,7 +4225,8 @@
     ],
     "source_url": "https://scroll.in/article/908539/the-modi-years-why-is-the-flagship-rafale-deal-still-controversial",
     "publisher": "Scroll.in",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_028_the_ghost_of_rafale_controversy",
@@ -4055,7 +4249,8 @@
     ],
     "source_url": "https://frontline.thehindu.com/cover-story/the-ghost-of-rafale-controversy-surrounding-the-rafale-jets-deal-refuses-to-go-away/article37488541.ece",
     "publisher": "Frontline (The Hindu)",
-    "authority": 0.83
+    "authority": 0.83,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_029_india_s_high_unemployment_is_a_t",
@@ -4078,7 +4273,8 @@
     ],
     "source_url": "https://www.cnbc.com/2024/04/23/india-elections-opposition-blames-modis-bjp-for-high-jobless-rate.html",
     "publisher": "CNBC",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_030_lok_sabha_election_results_highl",
@@ -4101,7 +4297,8 @@
     ],
     "source_url": "https://frontline.thehindu.com/economy/indian-stocks-rupee-plunge-after-election-rally-predictions-modi-bjp-lok-sabha/article68253819.ece",
     "publisher": "Frontline (The Hindu)",
-    "authority": 0.83
+    "authority": 0.83,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_031_the_modi_years_did_indians_find",
@@ -4124,7 +4321,8 @@
     ],
     "source_url": "https://scroll.in/article/914338/the-modi-years-did-indians-find-jobs-or-lose-them",
     "publisher": "Scroll.in",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_032_a_decade_under_modi_rising_unemp",
@@ -4147,7 +4345,8 @@
     ],
     "source_url": "https://scroll.in/article/1063428/a-decade-under-modi-rising-unemployment-declining-wages-poor-quality-jobs",
     "publisher": "Scroll.in",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_033_india_job_data_spells_trouble_fo",
@@ -4170,7 +4369,8 @@
     ],
     "source_url": "https://www.bbc.com/news/world-asia-india-47068223",
     "publisher": "BBC",
-    "authority": 0.85
+    "authority": 0.85,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_034_young_educated_and_jobless_is_in",
@@ -4193,7 +4393,8 @@
     ],
     "source_url": "https://www.csmonitor.com/World/Asia-South-Central/2024/0809/Young-educated-and-jobless-Is-India-s-unemployment-crisis-waiting-to-explode",
     "publisher": "Christian Science Monitor",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_035_pegasus_project_revelations_in_i",
@@ -4216,7 +4417,8 @@
     ],
     "source_url": "https://en.wikipedia.org/wiki/Pegasus_Project_revelations_in_India",
     "publisher": "Wikipedia",
-    "authority": 0.88
+    "authority": 0.88,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_036_opposition_lashes_out_at_centre",
@@ -4239,7 +4441,8 @@
     ],
     "source_url": "https://outlookindia.com/website/story/india-news-opposition-lashes-out-at-centre-over-pegasus-spyware-issue-seeks-independent-probe/388717",
     "publisher": "Outlook India",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_037_why_the_pegasus_snooping_is_a_ha",
@@ -4262,7 +4465,8 @@
     ],
     "source_url": "https://www.theindiaforum.in/article/why-pegasus-snooping-hacking-india-s-democracy",
     "publisher": "The India Forum",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_038_journalists_government_critics_i",
@@ -4285,7 +4489,8 @@
     ],
     "source_url": "https://www.voanews.com/a/journalists-government-critics-in-india-targeted-with-pegasus-spyware/7416268.html",
     "publisher": "Voice of America",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_039_the_enduring_controversy_over_el",
@@ -4308,7 +4513,8 @@
     ],
     "source_url": "https://countercurrents.org/2024/12/the-enduring-controversy-over-electronic-voting-machines-in-india/",
     "publisher": "Countercurrents",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_040_evm_row_bjp_congress_if_they_los",
@@ -4331,7 +4537,8 @@
     ],
     "source_url": "https://www.ndtv.com/india-news/evm-row-bjp-congress-if-they-lose-they-cry-but-if-they-win-bjp-mocks-congress-on-evms-7124843",
     "publisher": "NDTV",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_041_the_evm_debate_india_s_evms_have",
@@ -4354,7 +4561,8 @@
     ],
     "source_url": "https://theprobe.in/elections/the-evm-debate-indias-evms-have-a-trust-problem-4485550",
     "publisher": "The Probe",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_042_in_modi_s_india_press_freedom_is",
@@ -4377,7 +4585,8 @@
     ],
     "source_url": "https://berkleycenter.georgetown.edu/responses/in-modi-s-india-press-freedom-is-curbed-and-journalists-are-under-threat-for-doing-their-jobs",
     "publisher": "Berkley Center (Georgetown University)",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_043_analysis_india_s_free_press_is_n",
@@ -4400,7 +4609,8 @@
     ],
     "source_url": "https://www.cnn.com/2024/05/22/media/india-elections-press-freedom-decline-intl-hnk",
     "publisher": "CNN",
-    "authority": 0.88
+    "authority": 0.88,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_044_they_threatened_to_bulldoze_my",
@@ -4423,7 +4633,8 @@
     ],
     "source_url": "https://www.theguardian.com/global-development/ng-interactive/2025/may/04/they-threatened-to-bulldoze-my-house-fear-and-violence-stalk-journalists-in-modi-india",
     "publisher": "The Guardian",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_045_press_freedom_in_india_has_decli",
@@ -4446,7 +4657,8 @@
     ],
     "source_url": "https://www.npr.org/2023/04/03/1167041720/india-press-freedom-journalists-modi-bbc-documentary",
     "publisher": "NPR",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_046_why_modi_s_temple_of_ram_in_ayod",
@@ -4469,7 +4681,8 @@
     ],
     "source_url": "https://time.com/6564070/india-modi-temple-ram/",
     "publisher": "TIME",
-    "authority": 0.88
+    "authority": 0.88,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_047_eroding_secularism_in_india_a_cr",
@@ -4492,7 +4705,8 @@
     ],
     "source_url": "https://www.eurasiareview.com/23012024-eroding-secularism-in-india-a-critical-examination-of-the-ram-temple-controversy-oped/",
     "publisher": "Eurasia Review",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_048_the_ayodhya_ram_mandir_inaugurat",
@@ -4515,7 +4729,8 @@
     ],
     "source_url": "https://feminisminindia.com/2024/01/25/the-ayodhya-ram-mandir-inauguration-bjps-electoral-politics-usher-in-the-death-of-secular-india/",
     "publisher": "Feminism in India",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_049_the_ram_mandir_temple_and_narend",
@@ -4538,7 +4753,8 @@
     ],
     "source_url": "https://www.vox.com/2024/1/27/24049025/india-ayodhya-ram-mandir-narendra-modi-bjp-babri-masjid",
     "publisher": "Vox",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_050_as_modi_launches_ram_temple_cons",
@@ -4561,7 +4777,8 @@
     ],
     "source_url": "https://www.aljazeera.com/news/2020/8/5/as-modi-launches-ram-temple-construction-fears-of-new-republic",
     "publisher": "Al Jazeera",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_051_modi_s_india_how_the_new_ram_man",
@@ -4584,7 +4801,8 @@
     ],
     "source_url": "https://foreignpolicy.com/2024/03/05/india-ram-mandir-ayodhya-modi-bjp-hindutva-elections/",
     "publisher": "Foreign Policy",
-    "authority": 0.88
+    "authority": 0.88,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_052_will_modi_s_uniform_civil_code_k",
@@ -4607,7 +4825,8 @@
     ],
     "source_url": "https://www.aljazeera.com/features/2023/8/17/will-a-uniform-civil-code-end-indian-secularism",
     "publisher": "Al Jazeera",
-    "authority": 0.88
+    "authority": 0.88,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_053_division_disruption_diversion_c",
@@ -4630,7 +4849,8 @@
     ],
     "source_url": "https://www.telegraphindia.com/india/division-disruption-diversion-congress-attacks-centre-over-push-for-uniform-civil-code/cid/2181274",
     "publisher": "Telegraph India",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_054_modi_rakes_up_ucc_debate_to_dive",
@@ -4653,7 +4873,8 @@
     ],
     "source_url": "https://inc.in/congress-sandesh/opinion/modi-rakes-up-ucc-debate-to-divert-attention-from-his-failures",
     "publisher": "Congress Official Website",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_055_long_on_rhetoric_short_on_practi",
@@ -4676,7 +4897,8 @@
     ],
     "source_url": "https://frontline.thehindu.com/the-nation/corruption-lok-sabha-election-2024-narendra-modi-bjp-congress/article68110170.ece",
     "publisher": "Frontline (The Hindu)",
-    "authority": 0.83
+    "authority": 0.83,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_056_corruption_grows_in_the_ten_year",
@@ -4699,7 +4921,8 @@
     ],
     "source_url": "https://peoplesdemocracy.in/2024/0602_pd/corruption-grows-ten-years-bjp%E2%80%99s-rule",
     "publisher": "People's Democracy (CPIM)",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_057_now_that_spotlight_of_corruption",
@@ -4722,7 +4945,8 @@
     ],
     "source_url": "https://m.thewire.in/article/politics/now-that-spotlight-of-corruption-is-on-bjp-modi-has-turned-to-a-dangerous-narrative",
     "publisher": "The Wire",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_058_india_s_opposition_becomes_finan",
@@ -4745,7 +4969,8 @@
     ],
     "source_url": "https://www.reuters.com/world/india/beyond-modi-indias-opposition-struggles-with-financial-crime-agency-2024-03-22/",
     "publisher": "Reuters",
-    "authority": 0.88
+    "authority": 0.88,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_059_congress_aap_and_others_india_s",
@@ -4768,7 +4993,8 @@
     ],
     "source_url": "https://www.bbc.com/news/world-asia-india-68872835",
     "publisher": "BBC",
-    "authority": 0.85
+    "authority": 0.85,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_060_modi_has_largely_been_maun_on_on",
@@ -4791,7 +5017,8 @@
     ],
     "source_url": "https://m.thewire.in/article/government/narendra-modi-electoral-bonds-corruption",
     "publisher": "The Wire",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_061_india_s_supreme_court_scraps_ele",
@@ -4814,7 +5041,8 @@
     ],
     "source_url": "https://www.reuters.com/world/india/indias-supreme-court-scraps-opaque-election-funding-system-2024-02-15/",
     "publisher": "Reuters",
-    "authority": 0.88
+    "authority": 0.88,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_062_democratizing_elections_the_supr",
@@ -4837,7 +5065,8 @@
     ],
     "source_url": "https://adrindia.org/content/democratizing-elections-supreme-court-india%E2%80%99s-landmark-verdict-electoral-bonds",
     "publisher": "Association for Democratic Reforms",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_063_the_bjp_claimed_this_financial_t",
@@ -4860,7 +5089,8 @@
     ],
     "source_url": "https://www.journalofdemocracy.org/online-exclusive/the-bjp-claimed-this-financial-tool-would-clean-up-indian-politics-it-did-the-opposite/",
     "publisher": "Journal of Democracy",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_064_manipur_violence_congress_target",
@@ -4883,7 +5113,8 @@
     ],
     "source_url": "https://timesofindia.indiatimes.com/india/manipur-violence-congress-targets-pm-modi-says-he-has-abdicated-responsibility/articleshow/121705970.cms",
     "publisher": "Times of India",
-    "authority": 0.85
+    "authority": 0.85,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_065_opposition_slams_pm_modi_over_ma",
@@ -4906,7 +5137,8 @@
     ],
     "source_url": "https://timesofindia.indiatimes.com/india/opposition-slams-pm-modi-over-manipur-bjp-defends-governments-response/articleshow/119126117.cms",
     "publisher": "Times of India",
-    "authority": 0.85
+    "authority": 0.85,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_066_insanity_in_manipur_the_modi_gov",
@@ -4929,7 +5161,8 @@
     ],
     "source_url": "https://caravanmagazine.in/politics/modi-insanity-manipur",
     "publisher": "The Caravan",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_067_peace_eludes_india_s_manipur_eve",
@@ -4952,7 +5185,8 @@
     ],
     "source_url": "https://www.aljazeera.com/news/2024/6/12/peace-eludes-indias-manipur-even-after-defeating-bjp-over-ethnic-violence",
     "publisher": "Al Jazeera",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_068_modi_s_party_distances_itself_fr",
@@ -4975,7 +5209,8 @@
     ],
     "source_url": "https://www.reuters.com/world/india/modis-party-distances-itself-indias-adani-amid-opposition-protests-2024-11-26/",
     "publisher": "Reuters",
-    "authority": 0.88
+    "authority": 0.88,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_069_indian_opposition_calls_for_adan",
@@ -4998,7 +5233,8 @@
     ],
     "source_url": "https://www.reuters.com/world/india/indian-opposition-calls-adani-probe-modis-bjp-questions-timing-us-indictment-2024-11-21/",
     "publisher": "Reuters",
-    "authority": 0.88
+    "authority": 0.88,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_070_rahul_gandhi_slams_modi_governme",
@@ -5021,7 +5257,8 @@
     ],
     "source_url": "https://economictimes.indiatimes.com/news/india/rahul-gandhi-slams-modi-government-over-china-says-chinese-troops-present-in-4000-sq-km-of-indian-territory/articleshow/113246148.cms",
     "publisher": "Economic Times",
-    "authority": 0.85
+    "authority": 0.85,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_071_no_consensus_in_india_on_china_b",
@@ -5044,7 +5281,8 @@
     ],
     "source_url": "https://foreignpolicy.com/2023/04/04/india-china-border-dispute-bjp-modi-consensus/",
     "publisher": "Foreign Policy",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_072_govt_family_rahul_gandhi_s_jab",
@@ -5067,7 +5305,8 @@
     ],
     "source_url": "https://timesofindia.indiatimes.com/india/govt-family-rahul-gandhis-jab-at-pm-modi-over-nepotism/articleshow/110905065.cms",
     "publisher": "Times of India",
-    "authority": 0.85
+    "authority": 0.85,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_073_rahul_gandhi_attacks_bjp_over_dy",
@@ -5090,7 +5329,8 @@
     ],
     "source_url": "https://indianexpress.com/article/india/rahul-gandhi-attacks-bjp-dynasty-9385732/",
     "publisher": "Indian Express",
-    "authority": 0.82
+    "authority": 0.82,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_074_bjp_says_it_doesn_t_believe_in_d",
@@ -5113,7 +5353,8 @@
     ],
     "source_url": "https://theprint.in/politics/bjp-says-it-doesnt-believe-in-dynastic-politics-but-its-list-of-dynast-leaders-is-ever-growing/706764/",
     "publisher": "The Print",
-    "authority": 0.82
+    "authority": 0.82,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_075_bjp_isn_t_defending_itself_again",
@@ -5136,7 +5377,8 @@
     ],
     "source_url": "https://theprint.in/opinion/bjp-isnt-defending-itself-against-congress-charge-on-reservation-worried-for-core-voters/2094317/",
     "publisher": "The Print",
-    "authority": 0.82
+    "authority": 0.82,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_076_shri_rahul_gandhi_promises_remov",
@@ -5159,7 +5401,8 @@
     ],
     "source_url": "https://inc.in/congress-sandesh/national/shri-rahul-gandhi-promises-removal-of-50-cap-on-reservation-accuses-bjp-controlling-election-commission-bureaucracy",
     "publisher": "Congress Official Website",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_077_bjp_s_anti_reservation_stance_hi",
@@ -5182,7 +5425,8 @@
     ],
     "source_url": "https://timesofindia.indiatimes.com/city/bhopal/bjps-anti-reservation-stance-highlighted-by-upscs-45-lateral-entry-posts/articleshow/112614798.cms",
     "publisher": "Times of India",
-    "authority": 0.85
+    "authority": 0.85,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_078_blame_modi_and_the_bjp_for_india",
@@ -5205,7 +5449,8 @@
     ],
     "source_url": "https://jacobin.com/2021/05/narendra-modi-india-covid-bjp-bharatiya-janata-party",
     "publisher": "Jacobin",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_079_covid_in_india_how_the_modi_gove",
@@ -5228,7 +5473,8 @@
     ],
     "source_url": "https://theconversation.com/covid-in-india-how-the-modi-government-prioritised-politics-over-public-health-160016",
     "publisher": "The Conversation",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_080_this_government_has_failed_us_a",
@@ -5251,7 +5497,8 @@
     ],
     "source_url": "https://www.npr.org/2021/05/11/995446333/this-government-has-failed-us-anger-rises-in-india-over-pm-modis-covid-response",
     "publisher": "NPR",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_081_after_covid_surge_some_signs_of",
@@ -5274,7 +5521,8 @@
     ],
     "source_url": "https://www.reuters.com/world/india/after-covid-surge-some-signs-internal-dissent-against-indias-modi-2021-06-29/",
     "publisher": "Reuters",
-    "authority": 0.88
+    "authority": 0.88,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_082_farmers_protest_in_india_analysi",
@@ -5297,7 +5545,8 @@
     ],
     "source_url": "https://medcraveonline.com/JHAAS/farmersrsquo-protest-in-india--analysing-the-coverage-of-farmerrsquos-protest-in-light-of-republic-day-celebrations.html",
     "publisher": "MedCrave",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_083_why_farmers_in_punjab_and_haryan",
@@ -5320,7 +5569,8 @@
     ],
     "source_url": "https://caravanmagazine.in/politics/why-farmers-in-punjab-and-haryana-disallowed-the-bjp-and-others-from-campaigning",
     "publisher": "The Caravan",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_084_bjp_deploys_its_majoritarian_tac",
@@ -5343,7 +5593,8 @@
     ],
     "source_url": "https://www.aljazeera.com/opinions/2021/2/13/bjp-deploys-its-majoritarian-tactics-against-indias-farmers",
     "publisher": "Al Jazeera",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_085_india_clamps_down_on_free_speech",
@@ -5366,7 +5617,8 @@
     ],
     "source_url": "https://apnews.com/article/narendra-modi-media-social-media-india-9777a8af9a08aa6dac64e7f8ee227872",
     "publisher": "Associated Press",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_086_article_370_what_happened_with_k",
@@ -5389,7 +5641,8 @@
     ],
     "source_url": "https://www.bbc.com/news/world-asia-india-49234708",
     "publisher": "BBC",
-    "authority": 0.85
+    "authority": 0.85,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_087_article_370_revoked_which_politi",
@@ -5412,7 +5665,8 @@
     ],
     "source_url": "https://www.indiatoday.in/india/story/jammu-and-kashmir-article-370-revoked-political-parties-support-oppose-1577561-2019-08-05",
     "publisher": "India Today",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_088_indian_revocation_of_kashmir_s_s",
@@ -5435,7 +5689,8 @@
     ],
     "source_url": "https://www.csis.org/analysis/indian-revocation-kashmirs-special-status",
     "publisher": "CSIS",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_089_bharatiya_janata_party_official",
@@ -5458,7 +5713,8 @@
     ],
     "source_url": "https://www.bjp.org/home",
     "publisher": "Bharatiya Janata Party",
-    "authority": 0.88
+    "authority": 0.88,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_090_pm_modi_interview_on_black_money",
@@ -5481,7 +5737,8 @@
     ],
     "source_url": "https://www.pmindia.gov.in/en/news_updates/tough-line-on-black-money-full-text-of-pm-modis-interview-to-network18/",
     "publisher": "Prime Minister of India Official Website",
-    "authority": 0.92
+    "authority": 0.92,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_091_how_india_s_economy_has_fared_un",
@@ -5504,7 +5761,8 @@
     ],
     "source_url": "https://unu.edu/article/how-indias-economy-has-fared-under-ten-years-narendra-modi",
     "publisher": "United Nations University",
-    "authority": 0.95
+    "authority": 0.95,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_092_the_truth_about_why_i_voted_for",
@@ -5527,7 +5785,8 @@
     ],
     "source_url": "https://www.fairobserver.com/world-news/india-news/the-truth-about-why-i-voted-for-narendra-modi/",
     "publisher": "Fair Observer",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_093_longer_than_nehru_how_narendra_m",
@@ -5549,7 +5808,8 @@
     ],
     "source_url": "https://indianexpress.com/article/opinion/columns/bjp-nehru-narendra-modi-transformed-india-in-4399-days-10730127/",
     "publisher": "The Indian Express",
-    "authority": 0.82
+    "authority": 0.82,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_094_milestones_achieved_in_modi_rule",
@@ -5572,7 +5832,8 @@
     ],
     "source_url": "https://www.newindianexpress.com/nation/2025/Jun/10/milestones-achieved-in-modi-rule-bjp",
     "publisher": "The New Indian Express",
-    "authority": 0.82
+    "authority": 0.82,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_095_modi_has_united_india_like_no_pr",
@@ -5595,7 +5856,8 @@
     ],
     "source_url": "https://time.com/5595467/narendra-modi-india-unite-prime-minister/",
     "publisher": "TIME Magazine",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_096_modi_8_pm_s_tough_decisions_have",
@@ -5618,7 +5880,8 @@
     ],
     "source_url": "https://blog.mygov.in/editorial/modi8-pms-tough-decisions-have-put-india-on-high-growth-path/",
     "publisher": "MyGov (Government of India)",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_097_one_alliance_is_growth_focused_o",
@@ -5641,7 +5904,8 @@
     ],
     "source_url": "https://www.hindustantimes.com/india-news/one-alliance-is-growth-focused-other-rooted-in-corruptionshah-101708283129036.html",
     "publisher": "Hindustan Times",
-    "authority": 0.85
+    "authority": 0.85,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_098_12_years_of_pm_modi_bold_reforms",
@@ -5664,7 +5928,8 @@
     ],
     "source_url": "https://economictimes.indiatimes.com/news/politics-and-nation/narendra-modi-12-years-achievements-india-reforms-gst-upi-article370-ram-mandir/articleshow/131634003.cms",
     "publisher": "The Economic Times",
-    "authority": 0.85
+    "authority": 0.85,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_099_modiji_s_achievements_a_decade_o",
@@ -5687,7 +5952,8 @@
     ],
     "source_url": "https://medium.com/@saveindia/modijis-achievements-a-decade-of-transformation-2014-2024-7bb8d57030a9",
     "publisher": "Medium",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_100_dynasty_politics_corruption_appe",
@@ -5710,7 +5976,8 @@
     ],
     "source_url": "https://www.indiatoday.in/india/story/dynasty-politics-corruption-appeasement-3-ills-of-india-must-quit-india-bjp-2418491-2023-08-09",
     "publisher": "India Today",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_101_analysis_the_politics_underlying",
@@ -5732,7 +5999,8 @@
     ],
     "source_url": "https://www.sbs.com.au/language/hindi/en/article/analysis-the-politics-underlying-indias-election-buzzwords/rcny3psjr",
     "publisher": "SBS (Australia)",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_102_bjp_national_executive_meet_part",
@@ -5755,7 +6023,8 @@
     ],
     "source_url": "https://indianexpress.com/article/india/bjp-national-executive-meet-congress-rahul-gandhi-dynastic-politics-politics-of-performance-4860087/",
     "publisher": "The Indian Express",
-    "authority": 0.82
+    "authority": 0.82,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_103_legal_reforms_promised_in_bjp_co",
@@ -5778,7 +6047,8 @@
     ],
     "source_url": "https://www.thehindu.com/elections/lok-sabha/legal-reforms-promised-in-bjp-congress-and-cpim-manifestos-explained/article68071393.ece",
     "publisher": "The Hindu",
-    "authority": 0.83
+    "authority": 0.83,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_104_behind_modi_s_criticism_of_dynas",
@@ -5800,7 +6070,8 @@
     ],
     "source_url": "https://www.theweek.in/columns/Sachidananda-Murthy/2022/08/20/behind-modis-criticism-of-dynasts-is-an-electoral-factor.html",
     "publisher": "The Week",
-    "authority": 0.82
+    "authority": 0.82,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_105_how_india_changed_in_12_years_si",
@@ -5823,7 +6094,8 @@
     ],
     "source_url": "https://indianmasterminds.com/feature-stories-on-bureaucrats-changemakers/modi-government-major-achievements-in-12-years-209315/",
     "publisher": "Indian Masterminds",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_106_article_370_and_ram_temple_in_20",
@@ -5846,7 +6118,8 @@
     ],
     "source_url": "https://www.dnpindia.in/nation/article-370-and-ram-temple-in-2019-ucc-and-onoe-in-2024-is-2029-a-done-deal-for-bjp-after-manifesto/387481/",
     "publisher": "DNP India",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_107_modi_11_celebrating_a_decade_plu",
@@ -5869,7 +6142,8 @@
     ],
     "source_url": "https://www.dailyexcelsior.com/modi11-celebrating-a-decade-plus-of-visionary-leadership/",
     "publisher": "Daily Excelsior",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_108_the_rule_of_law_in_an_ethnocracy",
@@ -5892,7 +6166,8 @@
     ],
     "source_url": "https://journals.sagepub.com/doi/10.1177/09646639231225436",
     "publisher": "SAGE Journals",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_109_alternative_news_media_and_criti",
@@ -5915,7 +6190,8 @@
     ],
     "source_url": "https://www.tandfonline.com/doi/full/10.1080/21670811.2022.2118143",
     "publisher": "Taylor & Francis Online",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_110_bjp_press_releases",
@@ -5937,7 +6213,8 @@
     ],
     "source_url": "https://www.bjp.org/pressreleases",
     "publisher": "Bharatiya Janata Party",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_111_pm_narendra_modi_interviews_coll",
@@ -5960,7 +6237,8 @@
     ],
     "source_url": "https://www.narendramodi.in/categories/interviews",
     "publisher": "Narendra Modi Official Website",
-    "authority": 0.88
+    "authority": 0.88,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_112_bjp_will_form_strongest_stable_g",
@@ -5983,7 +6261,8 @@
     ],
     "source_url": "https://economictimes.indiatimes.com/opinion/interviews/bjp-will-form-strongest-stable-govt-after-rajiv-gandhi-narendra-modi-full-transcript-of-times-now-interview/articleshow/34841668.cms",
     "publisher": "The Economic Times",
-    "authority": 0.85
+    "authority": 0.85,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_113_400_paar_push_bjp_s_governance",
@@ -6006,7 +6285,8 @@
     ],
     "source_url": "https://www.ndtv.com/india-news/prime-minister-narendra-modi-exclusive-on-ndtv-400-paar-push-bjps-governance-model-pm-modi-exclusive-on-ndtv-full-transcript-5648253",
     "publisher": "NDTV",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_114_constitutional_parasitism_camouf",
@@ -6029,7 +6309,8 @@
     ],
     "source_url": "https://academic.oup.com/icon/article/21/1/285/7150657",
     "publisher": "Oxford Academic (ICON)",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_115_changes_to_india_s_citizenship_l",
@@ -6052,7 +6333,8 @@
     ],
     "source_url": "https://www.congress.gov/crs_external_products/IF/PDF/IF11395/IF11395.1.pdf",
     "publisher": "US Congress CRS",
-    "authority": 0.95
+    "authority": 0.95,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_116_a_legal_breakdown_of_the_bjp_s_f",
@@ -6075,7 +6357,8 @@
     ],
     "source_url": "https://theprint.in/opinion/a-legal-breakdown-of-the-bjps-four-controversial-arguments-in-defence-of-caa/448093/",
     "publisher": "ThePrint",
-    "authority": 0.82
+    "authority": 0.82,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_117_making_sense_of_india_s_citizens",
@@ -6098,7 +6381,8 @@
     ],
     "source_url": "https://www.ifri.org/sites/default/files/migrated_files/documents/atoms/files/ahmed_amendment_act_complet_2020.pdf",
     "publisher": "IFRI (French Institute of International Relations)",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_118_hindutva_the_caa_and_minority_co",
@@ -6121,7 +6405,8 @@
     ],
     "source_url": "https://journals.iub.edu.pk/index.php/ph/article/download/4166/2368/16222",
     "publisher": "Pakistan Horizon (University of Karachi)",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_119_instant_divorce_ban_draws_mixed",
@@ -6144,7 +6429,8 @@
     ],
     "source_url": "https://www.dw.com/en/triple-talaq-instant-divorce-ban-draws-mixed-reactions-in-india/a-49830803",
     "publisher": "Deutsche Welle (DW)",
-    "authority": 0.88
+    "authority": 0.88,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_120_triple_talaq_law_contributes_to",
@@ -6167,7 +6453,8 @@
     ],
     "source_url": "https://theprint.in/india/triple-talaq-law-contributes-to-woman-empowerment-and-dignity-says-prakash-javadekar/471401/",
     "publisher": "ThePrint",
-    "authority": 0.82
+    "authority": 0.82,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_121_modi_2_0_s_triple_talaq_law_a_pr",
@@ -6190,7 +6477,8 @@
     ],
     "source_url": "https://timesofindia.indiatimes.com/india/modi-2-0s-triple-talaq-law-a-pro-women-reform-mired-in-communal-politics/articleshow/83084620.cms",
     "publisher": "The Times of India",
-    "authority": 0.85
+    "authority": 0.85,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_122_a_decade_of_deliverance_bjp_s_ma",
@@ -6213,7 +6501,8 @@
     ],
     "source_url": "https://www.mahamunimodiji.com/post/a-decade-of-deliverance-bjp-s-manifesto-promises-and-achievements",
     "publisher": "MahaMuniModiJi",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_123_bjp_manifesto_2024_how_it_compar",
@@ -6236,7 +6525,8 @@
     ],
     "source_url": "https://www.news9live.com/india/bjp-manifesto-2024-how-it-compares-with-2019-and-2014-2498593",
     "publisher": "News9Live",
-    "authority": 0.88
+    "authority": 0.88,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_124_bjp_releases_sankalp_patra_2024",
@@ -6259,7 +6549,8 @@
     ],
     "source_url": "https://www.republicworld.com/elections/lok-sabha-elections-2024/bjp-releases-sankalp-patra-2024-a-lookback-at-the-partys-2014-and-2019-ls-poll-manifestos",
     "publisher": "Republic World",
-    "authority": 0.88
+    "authority": 0.88,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_125_bjp_2024_manifesto_key_highlight",
@@ -6282,7 +6573,8 @@
     ],
     "source_url": "https://economictimes.indiatimes.com/news/elections/lok-sabha/india/bjp-manifesto-key-highlights-and-announcements/articleshow/109281808.cms",
     "publisher": "The Economic Times",
-    "authority": 0.85
+    "authority": 0.85,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_126_modi_govt_policies_is_of_empower",
@@ -6305,7 +6597,8 @@
     ],
     "source_url": "https://www.dailypioneer.com/2020/india/modi-govt-policies-is-of-empowerment--of-muslim-women--not-exploitation--bjp.html",
     "publisher": "Daily Pioneer",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_127_21_nda_ruled_states_to_implement",
@@ -6328,7 +6621,8 @@
     ],
     "source_url": "https://economictimes.indiatimes.com/news/india/amit-shah-nda-states-to-implement-uniform-civil-code-before-2029-highlights-govt-achievements/articleshow/134200881.cms",
     "publisher": "The Economic Times",
-    "authority": 0.85
+    "authority": 0.85,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_128_bjp_promise_tracker_lok_sabha_ge",
@@ -6351,7 +6645,8 @@
     ],
     "source_url": "https://manifestowatch.in/elections/lok-sabha-2024/parties/bjp",
     "publisher": "Manifesto Watch",
-    "authority": 0.88
+    "authority": 0.88,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_129_from_autonomy_to_abrogation_of_a",
@@ -6374,7 +6669,8 @@
     ],
     "source_url": "https://link.springer.com/article/10.1007/s44282-026-00499-z",
     "publisher": "Springer",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_130_7_years_on_article_370_remains_j",
@@ -6397,7 +6693,8 @@
     ],
     "source_url": "https://www.greaterkashmir.com/jammu-kashmir/7-years-on-article-370-remains-jks-political-fault-line-12233832",
     "publisher": "Greater Kashmir",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_131_article_370_abrogation_accelerat",
@@ -6420,7 +6717,8 @@
     ],
     "source_url": "https://risingkashmir.com/politics/article-370-abrogation-accelerated-jk-development-bjp-12233701",
     "publisher": "Rising Kashmir",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_132_article_370_abrogation_ensured_e",
@@ -6443,7 +6741,8 @@
     ],
     "source_url": "https://economictimes.indiatimes.com/news/politics-and-nation/article-370-abrogation-ensured-equality-justice-one-constitution-in-j-k-bjp/articleshow/132866808.cms",
     "publisher": "The Economic Times",
-    "authority": 0.85
+    "authority": 0.85,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_133_bjp_article_370_abrogation_usher",
@@ -6466,7 +6765,8 @@
     ],
     "source_url": "https://kashmirobserver.net/2026/08/05/bjp-article-370-abrogation-ushered-in-new-era-for-jk/",
     "publisher": "Kashmir Observer",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_134_seven_years_after_article_370_ha",
@@ -6489,7 +6789,8 @@
     ],
     "source_url": "https://www.outlookindia.com/national/seven-years-after-article-370-has-the-promise-been-fulfilled",
     "publisher": "Outlook India",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_135_the_secular_statecraft_of_sardar",
@@ -6512,7 +6813,8 @@
     ],
     "source_url": "https://m.thewire.in/article/history/sardar-patel-and-jawaharlal-nehru-hyderabad-rss-savarkar-integration",
     "publisher": "The Wire",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_136_bjp_leaders_false_cry_of_hindus",
@@ -6535,7 +6837,8 @@
     ],
     "source_url": "https://m.thewire.in/article/history/sardar-vallabhbhai-patel-bjp-rss-hindus-in-danger",
     "publisher": "The Wire",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_137_though_soft_on_rss_sardar_had_ba",
@@ -6558,7 +6861,8 @@
     ],
     "source_url": "https://timesofindia.indiatimes.com/city/ahmedabad/though-soft-on-rss-sardar-had-banned-it/articleshow/4920795.cms",
     "publisher": "The Times of India",
-    "authority": 0.85
+    "authority": 0.85,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_138_hindutva_definition_origin_histo",
@@ -6581,7 +6885,8 @@
     ],
     "source_url": "https://www.britannica.com/topic/Hindutva",
     "publisher": "Encyclopedia Britannica",
-    "authority": 0.88
+    "authority": 0.88,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_139_what_is_hindu_nationalism_and_ho",
@@ -6604,7 +6909,8 @@
     ],
     "source_url": "https://www.theguardian.com/world/2022/sep/20/what-is-hindu-nationalism-and-how-does-it-relate-to-trouble-in-india",
     "publisher": "The Guardian",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_140_the_bjp_in_power_indian_democrac",
@@ -6627,7 +6933,8 @@
     ],
     "source_url": "https://carnegieendowment.org/research/2019/04/the-bjp-in-power-indian-democracy-and-religious-nationalism",
     "publisher": "Carnegie Endowment for International Peace",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_141_how_the_bjp_promotes_hindutva_th",
@@ -6650,7 +6957,8 @@
     ],
     "source_url": "https://www.epw.in/engage/article/how-bjp-promotes-hindutva-through-nationalist",
     "publisher": "Economic and Political Weekly",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_142_not_only_the_bjp_why_ambedkarite",
@@ -6673,7 +6981,8 @@
     ],
     "source_url": "https://scroll.in/article/1039835/not-only-the-bjp-why-ambedkarites-also-oppose-the-collegium-system",
     "publisher": "Scroll.in",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_143_judges_appoint_judges_is_a_myth",
@@ -6696,7 +7005,8 @@
     ],
     "source_url": "https://theprint.in/judiciary/judges-appoint-judges-is-a-myth-how-sc-judge-took-on-modi-govts-top-pleader-in-collegium-ec-debate/3051473/",
     "publisher": "ThePrint",
-    "authority": 0.82
+    "authority": 0.82,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_144_why_are_the_supreme_court_and_mo",
@@ -6719,7 +7029,8 @@
     ],
     "source_url": "https://scroll.in/article/1039071/why-are-the-supreme-court-and-modi-government-in-a-war-of-words-over-judicial-appointments",
     "publisher": "Scroll.in",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_145_panchjanya_a_herald_of_dharma_y",
@@ -6742,7 +7053,8 @@
     ],
     "source_url": "https://www.thehindu.com/news/national/panchjanya-a-herald-for-dharma-yudh-rss-leader-manmohan-vaidya/article36331748.ece",
     "publisher": "The Hindu",
-    "authority": 0.83
+    "authority": 0.83,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_146_view_from_the_right_celebrating",
@@ -6765,7 +7077,8 @@
     ],
     "source_url": "https://indianexpress.com/article/opinion/columns/view-from-the-right-celebrating-70-years-5036949/",
     "publisher": "The Indian Express",
-    "authority": 0.82
+    "authority": 0.82,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_147_pm_shri_narendra_modi_parliament",
@@ -6788,7 +7101,8 @@
     ],
     "source_url": "https://www.bjp.org/leader-video-gallery/parliamentary-debate/333",
     "publisher": "Bharatiya Janata Party",
-    "authority": 0.88
+    "authority": 0.88,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_148_lok_sabha_debates_text_digitized",
@@ -6810,7 +7124,8 @@
     ],
     "source_url": "https://elibrary.sansad.in/collections/b2770639-c57b-4ba3-a9f1-57761c60d195",
     "publisher": "Sansad (Parliament of India)",
-    "authority": 0.88
+    "authority": 0.88,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_149_methodology_how_we_fact_check_bo",
@@ -6833,7 +7148,8 @@
     ],
     "source_url": "https://www.boomlive.in/methodology",
     "publisher": "BOOM Live",
-    "authority": 0.86
+    "authority": 0.86,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_150_most_facebook_fact_checking_part",
@@ -6856,7 +7172,8 @@
     ],
     "source_url": "https://www.altnews.in/most-facebook-fact-checking-partners-in-india-fail-to-fact-check-bjp-led-misinformation/",
     "publisher": "Alt News",
-    "authority": 0.85
+    "authority": 0.85,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_151_jagran_owned_vishvas_news_contin",
@@ -6879,7 +7196,8 @@
     ],
     "source_url": "https://www.altnews.in/jagran-owned-vishvas-news-continues-as-ifcn-signatory-despite-violating-codes-of-conduct/",
     "publisher": "Alt News",
-    "authority": 0.85
+    "authority": 0.85,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_152_methodology_for_fact_checking_al",
@@ -6902,7 +7220,8 @@
     ],
     "source_url": "https://www.altnews.in/methodology-for-fact-checking/",
     "publisher": "Alt News",
-    "authority": 0.85
+    "authority": 0.85,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_153_fact_check_alt_news",
@@ -6925,7 +7244,8 @@
     ],
     "source_url": "https://www.altnews.in/type/fact-check/",
     "publisher": "Alt News",
-    "authority": 0.85
+    "authority": 0.85,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_154_alt_news_independent_fact_checki",
@@ -6947,7 +7267,8 @@
     ],
     "source_url": "http://www.altnews.in/",
     "publisher": "Alt News",
-    "authority": 0.85
+    "authority": 0.85,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_155_report_collector_s_edition_a_win",
@@ -6970,7 +7291,8 @@
     ],
     "source_url": "https://organiser.org/2016/12/12/118320/bharat/report-collector-s-edition-a-window-to-know-the-rss/",
     "publisher": "Organiser",
-    "authority": 0.88
+    "authority": 0.88,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_156_rss_distances_itself_from_panchj",
@@ -6993,7 +7315,8 @@
     ],
     "source_url": "https://timesofindia.indiatimes.com/india/rss-distances-itself-from-panchjanyas-infosys-article/articleshow/85963095.cms",
     "publisher": "The Times of India",
-    "authority": 0.85
+    "authority": 0.85,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_157_sources_vishvas_news",
@@ -7016,7 +7339,8 @@
     ],
     "source_url": "https://www.vishvasnews.com/sources/",
     "publisher": "Vishvas News",
-    "authority": 0.84
+    "authority": 0.84,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_158_vishvas_news_fact_check_in_engli",
@@ -7039,7 +7363,8 @@
     ],
     "source_url": "https://www.vishvasnews.com/english/home-english/",
     "publisher": "Vishvas News",
-    "authority": 0.84
+    "authority": 0.84,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_159_nrc_surgical_strikes_in_2019_to",
@@ -7062,7 +7387,8 @@
     ],
     "source_url": "https://theprint.in/politics/nrc-surgical-strikes-in-2019-to-nari-gareeb-annadata-welfarism-over-nationalism-in-bjp-manifesto/2040675/",
     "publisher": "ThePrint",
-    "authority": 0.82
+    "authority": 0.82,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_160_bjp_2019_3_50",
@@ -7085,7 +7411,8 @@
     ],
     "source_url": "https://www.bhaskar.com/election-2024/news/lok-sabha-election-bjp-manifesto-promises-explained-prime-minister-modi-development-agenda-132892846.html",
     "publisher": "Dainik Bhaskar",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_161_ram_mandir_reactions_shah_says_r",
@@ -7108,7 +7435,8 @@
     ],
     "source_url": "https://www.news18.com/politics/ram-mandir-ram-lalla-murti-pran-pratishtha-reactions-live-updates-bjp-congress-aap-politicians-sportsperson-bollywood-liveblog-8749079.html",
     "publisher": "News18",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_162_quietly_redesigned_by_bjp_whose",
@@ -7131,7 +7459,8 @@
     ],
     "source_url": "https://observerdiplomat.com/quietly-redesigned-by-bjp-whose-nation-is-india-now/",
     "publisher": "Observer Diplomat",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_163_from_god_to_governance_bjp_pivot",
@@ -7154,7 +7483,8 @@
     ],
     "source_url": "https://frontline.thehindu.com/politics/uttar-pradesh-election-2027-bjp-governance-shift/article71498437.ece",
     "publisher": "Frontline (The Hindu)",
-    "authority": 0.83
+    "authority": 0.83,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_164_narendra_modi_from_gujarat_s_vis",
@@ -7177,7 +7507,8 @@
     ],
     "source_url": "https://openthemagazine.com/india/narendra-modi-the-power-of-one",
     "publisher": "Open The Magazine",
-    "authority": 0.7
+    "authority": 0.7,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_165_borders_of_india_will_remain_int",
@@ -7200,7 +7531,8 @@
     ],
     "source_url": "https://www.thehindu.com/news/national/face-off-unprecedented-says-bjp/article31844350.ece",
     "publisher": "The Hindu",
-    "authority": 0.83
+    "authority": 0.83,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_166_congress_and_bjp_both_want_actio",
@@ -7223,7 +7555,8 @@
     ],
     "source_url": "https://theprint.in/politics/congress-and-bjp-both-want-action-against-china-incursions-but-only-when-in-opposition/443604/",
     "publisher": "ThePrint",
-    "authority": 0.82
+    "authority": 0.82,
+    "origin": "sourced"
   },
   {
     "id": "url_ingest_167_on_godse_s_birthday_it_s_time_to",
@@ -7246,6 +7579,7 @@
     ],
     "source_url": "https://theprint.in/theprint-profile/on-godses-birthday-its-time-to-remember-his-ideology-is-still-dangerous-and-threatening/236910/",
     "publisher": "ThePrint",
-    "authority": 0.82
+    "authority": 0.82,
+    "origin": "sourced"
   }
 ]

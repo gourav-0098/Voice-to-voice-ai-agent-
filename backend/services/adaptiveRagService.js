@@ -19,7 +19,7 @@ import dotenv from "dotenv";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { buildEvidencePack } from "./evidencePackBuilder.js";
+import { buildEvidencePack, sanitizeCitationUrl, classifyCorpusOrigin } from "./evidencePackBuilder.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(__dirname, "../.env") });
@@ -196,6 +196,14 @@ export function expandQueryFacets(queryText) {
   };
 }
 
+export function classifyLocalCorpusOrigin(item) {
+  if (!item || typeof item !== "object") return "synthetic";
+  if (String(item.origin || "").toLowerCase() === "synthetic") return "synthetic";
+  const hasUrl = Boolean(sanitizeCitationUrl(item.source_url || item.url));
+  const hasPub = Boolean(item.publisher && String(item.publisher).trim());
+  return (hasUrl && hasPub) ? "sourced" : "synthetic";
+}
+
 /**
  * Fast in-memory lexical fallback search (< 2ms)
  * Searches preloaded dataset.json and fact_checks.json when dense embedder or Qdrant cloud is offline
@@ -222,25 +230,61 @@ export function searchLocalFallback(queryText, limit = 2) {
   const discourse = [];
 
   scoredFactChecks.forEach(({ item, score }) => {
-    evidence.push({
+    const corpusOrigin = classifyLocalCorpusOrigin(item);
+    const entry = {
       text: item.fact_check_summary,
       claim: item.claim,
       sourceType: item.source_type || "Fact-Check Record",
       sourceUrl: item.source_url || null,
+      publisher: item.publisher || null,
       score,
-      origin: "local_fact_checks",
-    });
+      origin: corpusOrigin === "sourced" ? "local_fact_checks" : "synthetic",
+      corpusOrigin,
+    };
+    if (corpusOrigin === "sourced") {
+      evidence.push(entry);
+    } else {
+      discourse.push({
+        topic: item.claim,
+        claim: item.claim,
+        argument: item.fact_check_summary,
+        sourceName: item.source_type || "Unlinked Fact-Check Summary",
+        perspective: "Synthetic Reference (Unverified)",
+        category: "discourse",
+        origin: "synthetic",
+        corpusOrigin: "synthetic",
+        score,
+      });
+    }
   });
 
   scoredDebates.forEach(({ item, score }) => {
+    const corpusOrigin = classifyLocalCorpusOrigin(item);
     if (item.stats_and_facts) {
-      evidence.push({
-        text: item.stats_and_facts,
-        sourceType: item.source_type || "Reported Governance & Economic Stats",
-        sourceUrl: item.source_url || null,
-        score,
-        origin: "local_dataset_stats",
-      });
+      if (corpusOrigin === "sourced") {
+        evidence.push({
+          text: item.stats_and_facts,
+          topic: item.topic,
+          publisher: item.publisher,
+          sourceType: item.publisher || item.source_type || "Reported News Record",
+          sourceUrl: item.source_url || null,
+          score,
+          origin: "local_dataset_stats",
+          corpusOrigin: "sourced",
+        });
+      } else {
+        discourse.push({
+          topic: item.topic,
+          claim: item.criticism || "",
+          argument: item.stats_and_facts,
+          sourceName: "Internal Synthetic Corpus",
+          perspective: "Synthetic Reference (Unverified)",
+          category: "discourse",
+          origin: "synthetic",
+          corpusOrigin: "synthetic",
+          score,
+        });
+      }
     }
     if (item.counter_argument || item.criticism) {
       discourse.push({
@@ -249,7 +293,10 @@ export function searchLocalFallback(queryText, limit = 2) {
         argument: item.counter_argument,
         whataboutism: item.whataboutism_or_pre2014,
         sourceName: "Public Political Debate",
+        perspective: "Supporter / Rebuttal",
         category: "discourse",
+        origin: "synthetic",
+        corpusOrigin: "synthetic",
         score,
       });
     }
@@ -372,9 +419,15 @@ export async function searchPoliticalDebates(vector, queryText = "", limit = 2, 
         signatureCatchphrase: p.payload?.signature_catchphrase || "",
         targetEntity: p.payload?.graph_relations?.target_entity || (p.payload?.entity_targets ? p.payload.entity_targets[0] : "Government / Nation"),
         counterEntity: p.payload?.graph_relations?.counter_entity || "Opposition",
-        sourceType: p.payload?.source_type || "Political Discourse",
+        sourceType: p.payload?.publisher || p.payload?.source_type || "Political Discourse",
         sourceUrl: p.payload?.source_url || null,
+        publisher: p.payload?.publisher || null,
         authority: p.payload?.authority || 0.70,
+        origin: p.payload?.origin || (sanitizeCitationUrl(p.payload?.source_url) ? "political_debate_rag" : "synthetic"),
+        corpusOrigin: classifyCorpusOrigin({
+          origin: p.payload?.origin || "political_debate_rag",
+          sourceUrl: p.payload?.source_url || null,
+        }),
       }));
 
     if (queryText && rawCandidates.length > 0) {
@@ -413,7 +466,13 @@ export async function searchFactChecks(vector, queryText = "", limit = 2) {
         context: p.payload?.context || "",
         factCheckSummary: p.payload?.fact_check_summary || "",
         sourceType: p.payload?.source_type || "Independent Fact Check",
+        sourceUrl: p.payload?.source_url || null,
         leader: p.payload?.leader || "",
+        origin: p.payload?.origin || (sanitizeCitationUrl(p.payload?.source_url) ? "fact_checks_rag" : "synthetic"),
+        corpusOrigin: classifyCorpusOrigin({
+          origin: p.payload?.origin || "fact_checks_rag",
+          sourceUrl: p.payload?.source_url || null,
+        }),
       }));
 
     if (queryText && rawCandidates.length > 0) {
@@ -588,7 +647,7 @@ export async function getPersonaGrounding(queryText, persona = "conversational",
     });
   });
 
-  // Fact-checks -> Evidence (evaluated verdicts on claims)
+  // Fact-checks -> Evidence ONLY if sourced with valid URL; unlinked items route cleanly through buildEvidencePack as synthetic
   rawFactChecks.forEach((fc) => {
     factualCandidates.push({
       text: fc.factCheckSummary,
@@ -596,24 +655,29 @@ export async function getPersonaGrounding(queryText, persona = "conversational",
       context: fc.context,
       sourceType: fc.sourceType || "Fact Check Organization",
       sourceUrl: fc.sourceUrl || null,
-      authorityScore: 0.88,
+      authorityScore: fc.corpusOrigin === "synthetic" ? 0 : 0.88,
       score: fc.rerankScore || fc.score,
       category: "evidence",
+      origin: fc.origin || "fact_checks_rag",
+      corpusOrigin: fc.corpusOrigin || "synthetic",
     });
   });
 
   // Political debates & Culture corpus ontology-aware mapping
   rawDebates.forEach((d) => {
-    // 1. Facts & Historical Records go strictly to Factual Evidence
+    // 1. Facts & Historical Records -> Evidence if sourced; buildEvidencePack demotes synthetic items out of [PRIMARY SOURCE]/[REPORTED]
     if (d.category === "VERIFIED_FACT" || d.category === "HISTORICAL_RECORD" || d.statsAndFacts) {
       factualCandidates.push({
         text: d.statsAndFacts || d.text,
         topic: d.topic,
+        publisher: d.publisher || null,
         sourceType: d.sourceType || "Reported Governance & Historical Records",
         sourceUrl: d.sourceUrl || null,
-        authorityScore: d.authority || 0.90,
+        authorityScore: d.corpusOrigin === "synthetic" ? 0 : (d.authority || 0.90),
         score: d.rerankScore || d.score,
         category: "evidence",
+        origin: d.origin || "political_debate_rag",
+        corpusOrigin: d.corpusOrigin || "synthetic",
       });
     }
 
@@ -644,6 +708,8 @@ export async function getPersonaGrounding(queryText, persona = "conversational",
         targetEntity: d.targetEntity,
         sourceName: d.sourceType || "Public Political Debate",
         category: "discourse",
+        origin: "synthetic",
+        corpusOrigin: "synthetic",
         score: d.rerankScore || d.score,
       });
     }
