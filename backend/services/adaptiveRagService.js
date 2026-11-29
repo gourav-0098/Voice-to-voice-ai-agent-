@@ -465,34 +465,66 @@ export async function searchWikiKnowledge(vector, queryText = "", limit = 2) {
 }
 
 /**
+ * Persona-turn corpus injection flag (default OFF).
+ * Set ENABLE_PERSONA_CORPUS_GROUNDING=true to opt in to Qdrant/local_fallback corpus injection on persona turns.
+ */
+export function isPersonaCorpusGroundingEnabled(env = process.env) {
+  return String(env?.ENABLE_PERSONA_CORPUS_GROUNDING ?? "").trim().toLowerCase() === "true";
+}
+
+function buildEmptyPersonaGrounding({ topic = "chitchat", ragSource = null, latencyMs = 0 } = {}) {
+  return {
+    topic,
+    evidence: [],
+    discourse: [],
+    contextPrompt: "",
+    spokenContext: "",
+    uiCitations: [],
+    ragSource,
+    confidence: "HIGH",
+    latencyMs,
+    latencyBreakdown: {
+      queryExpansionMs: 0,
+      embeddingMs: 0,
+      qdrantRetrievalMs: 0,
+      packBuildMs: 0,
+      totalMs: latencyMs,
+    },
+  };
+}
+
+/**
  * Master Hybrid Grounding Function
  * Unified Shared Evidence Pack retrieval for all personas.
  * Strict separation: Evidence (facts/data) vs Discourse (debates/claims).
  * Eliminates slow LLM HyDE in favor of deterministic multi-facet expansion (< 2ms).
  */
-export async function getPersonaGrounding(queryText, persona = "conversational") {
+export async function getPersonaGrounding(queryText, persona = "conversational", options = {}) {
   const startTime = performance.now();
+  const isPersonaTurn = Boolean(options?.isPersonaTurn);
+  const allowCorpusGrounding =
+    typeof options?.allowCorpusGrounding === "boolean"
+      ? options.allowCorpusGrounding
+      : isPersonaCorpusGroundingEnabled();
+
+  if (isPersonaTurn && !allowCorpusGrounding) {
+    const latencyMs = Math.round((performance.now() - startTime) * 100) / 100;
+    return buildEmptyPersonaGrounding({
+      topic: "persona_corpus_disabled",
+      ragSource: "disabled_by_flag",
+      latencyMs,
+    });
+  }
+
   const intent = classifyIntent(queryText, persona);
 
   if (intent === "CHITCHAT") {
-    return {
+    const latencyMs = Math.round((performance.now() - startTime) * 100) / 100;
+    return buildEmptyPersonaGrounding({
       topic: "chitchat",
-      evidence: [],
-      discourse: [],
-      contextPrompt: "",
-      spokenContext: "",
-      uiCitations: [],
       ragSource: null,
-      confidence: "HIGH",
-      latencyMs: Math.round((performance.now() - startTime) * 100) / 100,
-      latencyBreakdown: {
-        queryExpansionMs: 0,
-        embeddingMs: 0,
-        qdrantRetrievalMs: 0,
-        packBuildMs: 0,
-        totalMs: Math.round((performance.now() - startTime) * 100) / 100,
-      },
-    };
+      latencyMs,
+    });
   }
 
   // 1. Fast Deterministic Multi-Facet Query Expansion (< 2ms)
@@ -662,6 +694,7 @@ export async function getPersonaGrounding(queryText, persona = "conversational")
 }
 
 export default {
+  isPersonaCorpusGroundingEnabled,
   getMiniLMEmbedding,
   classifyIntent,
   expandQueryFacets,

@@ -572,9 +572,17 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
       retrievalTasks.push(Promise.resolve([]));
     }
 
-    // Qdrant RAG Grounding
-    if (route.needsRag) {
-      retrievalTasks.push(adaptiveRagService.getPersonaGrounding(effectiveText, selectedPersona).catch(() => ({ contextPrompt: "", ragSource: null })));
+    // Qdrant RAG Grounding (disabled for persona turns unless ENABLE_PERSONA_CORPUS_GROUNDING=true)
+    const personaCorpusEnabled =
+      typeof adaptiveRagService.isPersonaCorpusGroundingEnabled === "function"
+        ? adaptiveRagService.isPersonaCorpusGroundingEnabled()
+        : false;
+    if (route.needsRag && personaCorpusEnabled) {
+      retrievalTasks.push(
+        adaptiveRagService
+          .getPersonaGrounding(effectiveText, selectedPersona, { isPersonaTurn: true })
+          .catch(() => ({ contextPrompt: "", ragSource: null }))
+      );
     } else {
       retrievalTasks.push(Promise.resolve({ contextPrompt: "", ragSource: null }));
     }
@@ -912,9 +920,15 @@ router.post("/", voiceLimiter, optionalVerifyToken, async (req, res) => {
     let adaptiveRag = { contextPrompt: "", ragSource: null, latencyMs: 0, groundingDetails: null };
 
     try {
+      const personaCorpusEnabled =
+        typeof adaptiveRagService.isPersonaCorpusGroundingEnabled === "function"
+          ? adaptiveRagService.isPersonaCorpusGroundingEnabled()
+          : false;
       const [personalMemoriesResult, adaptiveRagResult] = await Promise.allSettled([
         (user?._id && !isLab) ? memoryService.searchUserMemory(effectivePrompt, String(user._id), 2) : Promise.resolve([]),
-        adaptiveRagService.getPersonaGrounding(effectivePrompt, selectedPersona),
+        personaCorpusEnabled
+          ? adaptiveRagService.getPersonaGrounding(effectivePrompt, selectedPersona, { isPersonaTurn: true })
+          : Promise.resolve({ contextPrompt: "", ragSource: null, latencyMs: 0, groundingDetails: null }),
       ]);
 
       if (personalMemoriesResult.status === "fulfilled" && Array.isArray(personalMemoriesResult.value)) {
@@ -1149,8 +1163,8 @@ router.post("/debate/turn", voiceLimiter, optionalVerifyToken, async (req, res) 
       }
     }
 
-    // Hybrid Grounding for the active speaker persona
-    const adaptiveRag = await adaptiveRagService.getPersonaGrounding(`${topic} ${lastTurn?.text || ""}`, speaker);
+    // Hybrid Grounding for the explicit Debate Arena speaker turn (not a regular persona chat turn)
+    const adaptiveRag = await adaptiveRagService.getPersonaGrounding(`${topic} ${lastTurn?.text || ""}`, speaker, { isPersonaTurn: false });
 
     let systemInstruction = speaker === "andhbhakt"
       ? `You are the firebrand Saffron Debater in a high-stakes TV news debate against a skeptical rationalist. Debate Topic: "${topic}". Defend PM Narendra Modi, Yogi Adityanath, and India's post-2014 resurgence with intense patriotic conviction, aggressive witty roasts, and sharp counters against any nonsense. Address your opponent's exact points directly in 2 firecracker, spoken conversational Hinglish sentences in Roman script with punchy roasts. Never use markdown, bullets, or code.`

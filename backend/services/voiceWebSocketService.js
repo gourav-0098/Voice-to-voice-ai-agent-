@@ -346,9 +346,17 @@ export function setupVoiceWebSocket(httpServer) {
             retrievalTasks.push(Promise.resolve([]));
           }
 
-          // 3. Qdrant RAG Grounding (if needed)
-          if (route.needsRag) {
-            retrievalTasks.push(adaptiveRagService.getPersonaGrounding(prompt, persona).catch(() => ({ contextPrompt: "", ragSource: null })));
+          // 3. Qdrant RAG Grounding (disabled for persona turns unless ENABLE_PERSONA_CORPUS_GROUNDING=true)
+          const personaCorpusEnabled =
+            typeof adaptiveRagService.isPersonaCorpusGroundingEnabled === "function"
+              ? adaptiveRagService.isPersonaCorpusGroundingEnabled()
+              : false;
+          if (route.needsRag && personaCorpusEnabled) {
+            retrievalTasks.push(
+              adaptiveRagService
+                .getPersonaGrounding(prompt, persona, { isPersonaTurn: true })
+                .catch(() => ({ contextPrompt: "", ragSource: null }))
+            );
           } else {
             retrievalTasks.push(Promise.resolve({ contextPrompt: "", ragSource: null }));
           }

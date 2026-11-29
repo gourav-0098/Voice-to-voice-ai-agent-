@@ -15,7 +15,7 @@ class GuestQuotaService {
     this.MAX_DAILY = 50;
 
     // Prune stale records every 30 minutes to keep memory clean
-    setInterval(() => this.cleanup(), 30 * 60 * 1000);
+    setInterval(() => this.cleanup(), 30 * 60 * 1000).unref?.();
   }
 
   getCalls(identifier) {
