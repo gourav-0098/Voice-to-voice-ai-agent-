@@ -136,6 +136,7 @@ export function classifyGroqFailure(err, { signal = null } = {}) {
 class GroqKeyManager {
   constructor() {
     this.keyStatus = new Map();
+    this.rateCooldowns = new Map();
     const entries = this.getKeyEntries();
     if (entries.length > 0) {
       console.log(
@@ -218,8 +219,64 @@ class GroqKeyManager {
     );
   }
 
+  markKeyCooldown(apiKey, { slot = 1, envName = "GROQ_API_KEY", reason = "rate_limit", status = 429, cooldownMs = 60_000 } = {}) {
+    if (!apiKey) return;
+    const duration = Number.isFinite(cooldownMs) && cooldownMs > 0 ? cooldownMs : 60_000;
+    this.rateCooldowns.set(apiKey, {
+      cooldownUntil: Date.now() + duration,
+      reason,
+      statusCode: status,
+      slot,
+      envName,
+    });
+  }
+
+  /**
+   * Return per-slot status ("ok" | "cooldown" | "invalid" | "unconfigured") with zero key material.
+   */
+  getKeySlotStatuses(now = Date.now()) {
+    const rawSlots = [
+      { slot: 1, envName: "GROQ_API_KEY", value: process.env.GROQ_API_KEY },
+      { slot: 2, envName: "GROQ_API_KEY2", value: process.env.GROQ_API_KEY2 || process.env.GROQ_API_KEY_2 },
+    ];
+
+    return rawSlots.map(({ slot, envName, value }) => {
+      const trimmed = typeof value === "string" ? value.trim() : "";
+      if (!trimmed) {
+        return { slot, envName, configured: false, status: "unconfigured" };
+      }
+
+      const authEntry = this.keyStatus.get(trimmed);
+      if (authEntry && authEntry.unhealthyUntil > now) {
+        return {
+          slot,
+          envName,
+          configured: true,
+          status: "invalid",
+          reason: authEntry.reason || "auth_error",
+          until: new Date(authEntry.unhealthyUntil).toISOString(),
+        };
+      }
+
+      const cooldownEntry = this.rateCooldowns.get(trimmed);
+      if (cooldownEntry && cooldownEntry.cooldownUntil > now) {
+        return {
+          slot,
+          envName,
+          configured: true,
+          status: "cooldown",
+          reason: cooldownEntry.reason || "rate_limit",
+          until: new Date(cooldownEntry.cooldownUntil).toISOString(),
+        };
+      }
+
+      return { slot, envName, configured: true, status: "ok" };
+    });
+  }
+
   resetKeyHealth() {
     this.keyStatus.clear();
+    this.rateCooldowns.clear();
   }
 
   /**
@@ -271,6 +328,14 @@ class GroqKeyManager {
             reason: classification.reason,
             status: classification.status,
             cooldownMs: authCooldownMs,
+          });
+        } else if (classification.reason === "rate_limit_no_bypass") {
+          this.markKeyCooldown(entry.key, {
+            slot: entry.slot,
+            envName: entry.envName,
+            reason: "rate_limit",
+            status: 429,
+            cooldownMs: 60_000,
           });
         }
 

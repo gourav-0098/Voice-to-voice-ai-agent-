@@ -31,6 +31,7 @@ import {
   checkQdrantStartupHealth,
   getMemoryHealthStatus,
 } from "./services/memoryService.js";
+import { groqKeyManager } from "./services/groqKeyManager.js";
 import {
   globalLimiter,
   authLimiter,
@@ -140,6 +141,7 @@ function buildHealthPayload() {
       checkedAt: memoryHealth.checkedAt,
       ...(memoryHealth.reason ? { reason: memoryHealth.reason } : {}),
     },
+    groqKeys: groqKeyManager.getKeySlotStatuses(),
     timestamp: new Date().toISOString(),
   };
 }

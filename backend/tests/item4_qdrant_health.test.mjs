@@ -10,6 +10,7 @@ import {
   getMemoryHealthStatus,
   sanitizeMemoryErrorReason,
 } from "../services/memoryService.js";
+import { groqKeyManager } from "../services/groqKeyManager.js";
 
 let passed = 0;
 let failed = 0;
@@ -107,6 +108,46 @@ await test("Express /health and / expose memory health status without secrets", 
     assert.equal(resRoot.status, 200);
     const bodyRoot = await resRoot.json();
     assert.equal(bodyRoot.memory, "unreachable");
+
+    // Verify /health exposes per-slot Groq key status (ok / cooldown / invalid) without any key material
+    const origK1 = process.env.GROQ_API_KEY;
+    const origK2 = process.env.GROQ_API_KEY2;
+    try {
+      groqKeyManager.resetKeyHealth();
+      process.env.GROQ_API_KEY = "gsk_super_secret_health_slot_1";
+      process.env.GROQ_API_KEY2 = "gsk_super_secret_health_slot_2";
+
+      let r = await fetch(`http://127.0.0.1:${port}/health`);
+      let b = await r.json();
+      assert.deepEqual(
+        b.groqKeys.map((k) => ({ slot: k.slot, status: k.status })),
+        [
+          { slot: 1, status: "ok" },
+          { slot: 2, status: "ok" },
+        ]
+      );
+      assert.ok(!JSON.stringify(b).includes("gsk_super_secret"), "/health must never leak Groq keys");
+
+      groqKeyManager.markKeyUnhealthy("gsk_super_secret_health_slot_1", { slot: 1, status: 401, reason: "auth_error" });
+      groqKeyManager.markKeyCooldown("gsk_super_secret_health_slot_2", { slot: 2, status: 429, reason: "rate_limit" });
+
+      r = await fetch(`http://127.0.0.1:${port}/health`);
+      b = await r.json();
+      assert.deepEqual(
+        b.groqKeys.map((k) => ({ slot: k.slot, status: k.status })),
+        [
+          { slot: 1, status: "invalid" },
+          { slot: 2, status: "cooldown" },
+        ]
+      );
+      assert.ok(!JSON.stringify(b).includes("gsk_super_secret"), "/health must never leak Groq keys");
+    } finally {
+      groqKeyManager.resetKeyHealth();
+      if (origK1 !== undefined) process.env.GROQ_API_KEY = origK1;
+      else delete process.env.GROQ_API_KEY;
+      if (origK2 !== undefined) process.env.GROQ_API_KEY2 = origK2;
+      else delete process.env.GROQ_API_KEY2;
+    }
   } finally {
     await new Promise((resolve) => server.close(resolve));
     delete process.env.VERCEL;
