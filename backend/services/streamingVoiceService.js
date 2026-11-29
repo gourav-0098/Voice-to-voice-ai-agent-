@@ -5,6 +5,7 @@ import { fileURLToPath } from "url";
 import { GoogleGenAI } from "@google/genai";
 import aiService, { DEFAULT_SYSTEM_INSTRUCTION, trimToLastCompleteSentence } from "./aiService.js";
 import { geminiKeyManager } from "./geminiKeyManager.js";
+import { groqKeyManager, createGroqHttpError } from "./groqKeyManager.js";
 import { systemSettingsService } from "./systemSettingsService.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -14,7 +15,6 @@ const DEEPGRAM_API_KEY = process.env.DEEPGRAM_API_KEY;
 if (!DEEPGRAM_API_KEY) {
   console.warn("⚠️ [streamingVoiceService] DEEPGRAM_API_KEY is not configured in environment.");
 }
-const GROQ_API_KEY = process.env.GROQ_API_KEY;
 
 // Clean text for speech synthesis (strip markdown, asterisks, brackets, latex)
 export function cleanForVoice(text) {
@@ -263,7 +263,7 @@ export async function streamVoiceResponse({
   };
 
   const streamWithGroq = async () => {
-    if (!GROQ_API_KEY) return false;
+    if (!groqKeyManager.hasConfiguredKey()) return false;
     try {
       const messages = [{ role: "system", content: systemInstruction }];
       for (const turn of history.slice(-8)) {
@@ -274,22 +274,28 @@ export async function streamVoiceResponse({
       }
       messages.push({ role: "user", content: prompt });
 
-      const resp = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${GROQ_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "qwen/qwen3.8-27b",
-          messages,
-          stream: true,
-          max_tokens: maxTokens,
-          temperature,
-        }),
-      });
+      const resp = await groqKeyManager.executeWithFailover(async (apiKey) => {
+        const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: "qwen/qwen3.8-27b",
+            messages,
+            stream: true,
+            max_tokens: maxTokens,
+            temperature,
+          }),
+        });
 
-      if (!resp.ok) return false;
+        if (!response.ok) {
+          const errBody = await response.text().catch(() => "");
+          throw createGroqHttpError(response.status, errBody, "Groq stream");
+        }
+        return response;
+      });
 
       const reader = resp.body.getReader();
       const decoder = new TextDecoder();

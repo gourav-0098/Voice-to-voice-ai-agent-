@@ -15,6 +15,7 @@
  */
 
 import { geminiKeyManager } from "./geminiKeyManager.js";
+import { groqKeyManager, createGroqHttpError } from "./groqKeyManager.js";
 import { toolExecutor } from "../tools/toolExecutor.js";
 import { toolRegistry } from "../tools/toolRegistry.js";
 import { ToolRouter } from "../tools/toolRouter.js";
@@ -292,7 +293,7 @@ export async function callCognitiveModel({
     abortErr.name = "AbortError";
     throw abortErr;
   }
-  const groqApiKey = process.env.GROQ_API_KEY;
+  const hasGroqKey = groqKeyManager.hasConfiguredKey();
   const attemptTimeoutMs = resolveCognitiveAttemptTimeoutMs({ maxTokens, timeoutMs });
 
   const tryGroqModel = async (modelId) => {
@@ -301,7 +302,7 @@ export async function callCognitiveModel({
       abortErr.name = "AbortError";
       throw abortErr;
     }
-    if (!groqApiKey) throw new Error("GROQ_API_KEY not configured");
+    if (!groqKeyManager.hasConfiguredKey()) throw new Error("GROQ_API_KEY not configured");
     if (isProviderCircuitOpen("groq")) {
       throw new Error(`Provider groq circuit breaker open (${Math.round(circuitBreakerMs / 1000)}s cooldown)`);
     }
@@ -328,38 +329,47 @@ export async function callCognitiveModel({
     }
 
     try {
-      const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${groqApiKey}`,
-          "Content-Type": "application/json",
+      return await groqKeyManager.executeWithFailover(
+        async (groqApiKey) => {
+          try {
+            const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${groqApiKey}`,
+                "Content-Type": "application/json",
+              },
+              signal: controller.signal,
+              body: JSON.stringify({
+                model: modelId,
+                messages: [{ role: "system", content: systemPrompt }, ...messages],
+                temperature,
+                max_tokens: maxTokens,
+              }),
+            });
+
+            if (!res.ok) {
+              const errText = await res.text();
+              throw createGroqHttpError(res.status, errText, `Groq ${modelId}`);
+            }
+
+            const data = await res.json();
+            const reply = data.choices?.[0]?.message?.content || "";
+            if (reply.trim()) {
+              return { reply: reply.trim(), model: modelId, provider: "groq" };
+            }
+            throw new Error(`Groq ${modelId} returned empty reply`);
+          } catch (innerErr) {
+            if (timedOut && !signal?.aborted) {
+              innerErr.isAttemptTimeout = true;
+            }
+            if (isUpstreamAbortError(innerErr, signal)) {
+              innerErr.isUpstreamAbort = true;
+            }
+            throw innerErr;
+          }
         },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model: modelId,
-          messages: [{ role: "system", content: systemPrompt }, ...messages],
-          temperature,
-          max_tokens: maxTokens,
-        }),
-      });
-
-      if (!res.ok) {
-        const errText = await res.text();
-        if (res.status === 429) {
-          groqModelCooldowns.set(modelId, Date.now() + circuitBreakerMs);
-          console.warn(`[THINKING ENGINE] Groq ${modelId} hit rate limit (429). Cooled down for ${Math.round(circuitBreakerMs / 1000)}s.`);
-        }
-        const httpErr = new Error(`Groq ${modelId} HTTP ${res.status}: ${errText}`);
-        httpErr.status = res.status;
-        throw httpErr;
-      }
-
-      const data = await res.json();
-      const reply = data.choices?.[0]?.message?.content || "";
-      if (reply.trim()) {
-        return { reply: reply.trim(), model: modelId, provider: "groq" };
-      }
-      throw new Error(`Groq ${modelId} returned empty reply`);
+        { signal }
+      );
     } catch (err) {
       if (timedOut && !signal?.aborted) {
         groqModelCooldowns.set(modelId, Date.now() + circuitBreakerMs);
@@ -370,6 +380,10 @@ export async function callCognitiveModel({
         const abortErr = new Error("OPERATION_ABORTED");
         abortErr.name = "AbortError";
         throw abortErr;
+      }
+      if (err?.status === 429) {
+        groqModelCooldowns.set(modelId, Date.now() + circuitBreakerMs);
+        console.warn(`[THINKING ENGINE] Groq ${modelId} hit rate limit (429). Cooled down for ${Math.round(circuitBreakerMs / 1000)}s.`);
       }
       throw err;
     } finally {
@@ -546,7 +560,7 @@ export async function callCognitiveModel({
   // Execution dispatch based on Tier
   if (tier === "REASONING") {
     // 120B Heavyweight planner / deep research -> 27B -> Gemini -> Backup Reasoner
-    if (!forceGroq && !groqApiKey) return await tryGemini();
+    if (!forceGroq && !hasGroqKey) return await tryGemini();
     try {
       return await tryGroqModels([COGNITIVE_MODELS.REASONING_MODEL, COGNITIVE_MODELS.FAST_REASONER]);
     } catch (e1) {
@@ -563,7 +577,7 @@ export async function callCognitiveModel({
 
   if (tier === "FAST_REASONER") {
     // Qwen 27B (~350ms) -> Backup Reasoner -> Gemini
-    if (!forceGroq && !groqApiKey) return await tryGemini();
+    if (!forceGroq && !hasGroqKey) return await tryGemini();
     try {
       return await tryGroqModels([COGNITIVE_MODELS.FAST_REASONER, COGNITIVE_MODELS.BACKUP_REASONER]);
     } catch (e1) {
@@ -588,7 +602,7 @@ export async function callCognitiveModel({
   } catch (err) {
     throwIfUpstreamAborted(err, signal);
     console.warn(`[THINKING ENGINE] Primary Gemini failed (${err.message}). Trying Groq failover chain...`);
-    if (!groqApiKey) throw err;
+    if (!hasGroqKey) throw err;
     return await tryGroqModels([COGNITIVE_MODELS.FAST_REASONER, COGNITIVE_MODELS.BACKUP_REASONER]);
   }
 }

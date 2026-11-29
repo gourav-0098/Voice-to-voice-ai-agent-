@@ -10,6 +10,7 @@ import dotenv from "dotenv";
 import path from "path";
 import { fileURLToPath } from "url";
 import { geminiKeyManager } from "./geminiKeyManager.js";
+import { groqKeyManager } from "./groqKeyManager.js";
 import { COGNITIVE_MODELS, STABLE_GEMINI_FALLBACKS } from "./thinkingEngineService.js";
 import { getThinkingConfigForModel } from "./aiService.js";
 
@@ -211,7 +212,7 @@ export async function runResearchEvalPreflight({
   minGroqRemainingRequests = Math.max(questionCount * 3, 5),
   minGroqRemainingTokens = 4000,
   geminiKeys = geminiKeyManager.getKeys(),
-  groqApiKey = process.env.GROQ_API_KEY?.trim() || "",
+  groqApiKey = undefined,
   geminiModels = GEMINI_SYNTHESIS_MODELS,
   groqModels = GROQ_SYNTHESIS_MODELS,
   fetchImpl = fetch,
@@ -268,26 +269,68 @@ export async function runResearchEvalPreflight({
     }
   }
 
-  for (const model of groqModels) {
-    const res = await probeGroqSynthesisModel({
-      apiKey: groqApiKey,
-      model,
-      minRemainingRequests: minGroqRemainingRequests,
-      minRemainingTokens: minGroqRemainingTokens,
-      fetchImpl,
-      timeoutMs,
-    });
-    groqChecks.push(res);
-    if (res.available) {
-      return {
-        ok: true,
-        provider: "groq",
-        activeModel: res.model,
-        activeKeySlot: 1,
-        reason: `Groq synthesis model '${res.model}' ready (remainingRequests=${res.remainingRequests ?? "n/a"}, remainingTokens=${res.remainingTokens ?? "n/a"}).`,
-        geminiChecks,
-        groqChecks,
-      };
+  const groqKeyEntries = typeof groqApiKey === "string"
+    ? (groqApiKey.trim() ? [{ slot: 1, envName: "GROQ_API_KEY", key: groqApiKey.trim() }] : [])
+    : groqKeyManager.getOrderedEntries();
+
+  if (groqKeyEntries.length === 0) {
+    for (const model of groqModels) {
+      const res = await probeGroqSynthesisModel({
+        apiKey: "",
+        model,
+        minRemainingRequests: minGroqRemainingRequests,
+        minRemainingTokens: minGroqRemainingTokens,
+        fetchImpl,
+        timeoutMs,
+      });
+      groqChecks.push({ ...res, keySlot: 1 });
+    }
+  } else {
+    for (let kIdx = 0; kIdx < groqKeyEntries.length; kIdx++) {
+      const entry = groqKeyEntries[kIdx];
+      const keyChecks = [];
+      for (const model of groqModels) {
+        const res = await probeGroqSynthesisModel({
+          apiKey: entry.key,
+          model,
+          minRemainingRequests: minGroqRemainingRequests,
+          minRemainingTokens: minGroqRemainingTokens,
+          fetchImpl,
+          timeoutMs,
+        });
+        const annotated = { ...res, keySlot: entry.slot };
+        keyChecks.push(annotated);
+        groqChecks.push(annotated);
+        if (annotated.available) {
+          return {
+            ok: true,
+            provider: "groq",
+            activeModel: annotated.model,
+            activeKeySlot: entry.slot,
+            reason: `Groq synthesis model '${annotated.model}' (key #${entry.slot}) ready (remainingRequests=${annotated.remainingRequests ?? "n/a"}, remainingTokens=${annotated.remainingTokens ?? "n/a"}).`,
+            geminiChecks,
+            groqChecks,
+          };
+        }
+      }
+
+      // Only fail over to backup Groq key when primary failed due to key/service failure (401/403/5xx/network/timeout), never 429/headroom limits
+      const hasRateOrHeadroomFailure = keyChecks.some(
+        (c) =>
+          c.status === 429 ||
+          String(c.reason || "").startsWith("INSUFFICIENT_")
+      );
+      const hasKeyOrServiceFailure = keyChecks.every(
+        (c) =>
+          c.status === 401 ||
+          c.status === 403 ||
+          (c.status >= 500 && c.status <= 599) ||
+          c.reason === "NETWORK_ERROR" ||
+          c.reason === "TIMEOUT"
+      );
+      if (hasRateOrHeadroomFailure || !hasKeyOrServiceFailure) {
+        break;
+      }
     }
   }
 

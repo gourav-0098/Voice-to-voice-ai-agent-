@@ -4,6 +4,7 @@ import { fileURLToPath } from "url";
 import toolService, { GROQ_TOOLS, GEMINI_FUNCTION_DECLARATIONS, executeTool } from "./toolService.js";
 import { toolExecutor } from "../tools/toolExecutor.js";
 import { geminiKeyManager } from "./geminiKeyManager.js";
+import { groqKeyManager, createGroqHttpError } from "./groqKeyManager.js";
 import { systemSettingsService } from "./systemSettingsService.js";
 import {
   CANONICAL_MODES,
@@ -703,8 +704,7 @@ async function callGemini({ prompt, history = [], systemInstruction, maxTokens =
  * @returns {Promise<{reply: string, model: string, toolUsed?: Object}>}
  */
 async function callGroq({ prompt, history = [], systemInstruction, model = "qwen/qwen3.8-27b", maxTokens = 250, temperature = 0.7 }) {
-  const apiKey = process.env.GROQ_API_KEY;
-  if (!apiKey) {
+  if (!groqKeyManager.hasConfiguredKey()) {
     throw new Error("GROQ_API_KEY is not configured.");
   }
 
@@ -725,8 +725,12 @@ async function callGroq({ prompt, history = [], systemInstruction, model = "qwen
   messages.push({ role: "user", content: prompt });
 
   const controller = new AbortController();
+  let didTimeout = false;
   const groqTimeoutMs = Math.max(12000, Math.min(60000, Math.ceil((maxTokens || 250) * 20)));
-  const timeoutId = setTimeout(() => controller.abort(), groqTimeoutMs);
+  const timeoutId = setTimeout(() => {
+    didTimeout = true;
+    controller.abort();
+  }, groqTimeoutMs);
 
   try {
     let toolUsed = null;
@@ -749,20 +753,29 @@ async function callGroq({ prompt, history = [], systemInstruction, model = "qwen
         requestBody.tool_choice = "auto";
       }
 
-      const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-        },
-        signal: controller.signal,
-        body: JSON.stringify(requestBody),
-      });
+      const res = await groqKeyManager.executeWithFailover(async (apiKey) => {
+        try {
+          const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${apiKey}`,
+              "Content-Type": "application/json",
+            },
+            signal: controller.signal,
+            body: JSON.stringify(requestBody),
+          });
 
-      if (!res.ok) {
-        const errBody = await res.text();
-        throw new Error(`Groq HTTP ${res.status}: ${errBody}`);
-      }
+          if (!response.ok) {
+            const errBody = await response.text();
+            throw createGroqHttpError(response.status, errBody, "Groq");
+          }
+
+          return response;
+        } catch (innerErr) {
+          if (didTimeout) innerErr.isAttemptTimeout = true;
+          throw innerErr;
+        }
+      });
 
       const data = await res.json();
       const message = data.choices?.[0]?.message;

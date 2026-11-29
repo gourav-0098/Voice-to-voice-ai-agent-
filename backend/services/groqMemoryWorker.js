@@ -17,11 +17,10 @@ import dotenv from "dotenv";
 import path from "path";
 import { fileURLToPath } from "url";
 import memoryService from "./memoryService.js";
+import { groqKeyManager, createGroqHttpError } from "./groqKeyManager.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(__dirname, "../.env") });
-
-const GROQ_API_KEY = process.env.GROQ_API_KEY;
 
 // Deterministic check to avoid burning Groq RPM on trivial turns
 const TRIVIAL_TURN_PATTERN = /^(hi|hello|hey|namaste|kaise ho|kya hal|good morning|good night|bye|thank you|thanks|shukriya|dhanyawad|ok|theek hai|haan|nahi|bolona)\b/i;
@@ -62,7 +61,7 @@ export async function extractMemoriesAsync({
   const lower = q.toLowerCase();
 
   // 1. Skip if no API key or invalid input
-  if (!GROQ_API_KEY || !q || q.length < 8) return;
+  if (!groqKeyManager.hasConfiguredKey() || !q || q.length < 8) return;
 
   // 2. Cheap Deterministic Gating: Skip obvious chit-chat, simple acknowledgments, or generic searches
   if (intent === "CHIT_CHAT" || TRIVIAL_TURN_PATTERN.test(lower)) {
@@ -75,9 +74,14 @@ export async function extractMemoriesAsync({
   }
 
   // 4. Background Groq invocation with strict 2500ms timeout
+  let timeout;
+  let didTimeout = false;
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 2500);
+    timeout = setTimeout(() => {
+      didTimeout = true;
+      controller.abort();
+    }, 2500);
 
     const systemPrompt =
       `You are an expert user memory extraction system for a voice assistant.\n` +
@@ -91,43 +95,46 @@ export async function extractMemoriesAsync({
       `   {"has_memories": boolean, "facts": ["clean statement 1", "clean statement 2"]}\n` +
       `6. Extract at most 2 facts. If no durable user facts exist or if text contains sensitive credentials, return {"has_memories": false, "facts": []}.`;
 
-    const apiKey = process.env.GROQ_API_KEY || GROQ_API_KEY;
-    if (!apiKey) {
+    if (!groqKeyManager.hasConfiguredKey()) {
       console.warn("⚠️ [GROQ WORKER] GROQ_API_KEY not configured, skipping.");
       return;
     }
 
     const userMessage = `User: "${q}"\nAssistant: "${(aiResponse || "").slice(0, 200)}"`;
 
-    const resp = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "qwen/qwen3.8-27b",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userMessage },
-        ],
-        temperature: 0.1,
-        max_tokens: 150,
-        response_format: { type: "json_object" },
-      }),
-      signal: controller.signal,
+    const data = await groqKeyManager.executeWithFailover(async (apiKey) => {
+      try {
+        const resp = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: "qwen/qwen3.8-27b",
+            messages: [
+              { role: "system", content: systemPrompt },
+              { role: "user", content: userMessage },
+            ],
+            temperature: 0.1,
+            max_tokens: 150,
+            response_format: { type: "json_object" },
+          }),
+          signal: controller.signal,
+        });
+
+        if (!resp.ok) {
+          const errBody = await resp.text();
+          throw createGroqHttpError(resp.status, errBody, "Groq memory worker");
+        }
+        return await resp.json();
+      } catch (innerErr) {
+        if (didTimeout) innerErr.isAttemptTimeout = true;
+        throw innerErr;
+      }
     });
 
-    clearTimeout(timeout);
-
-    if (!resp.ok) {
-      const errBody = await resp.text();
-      console.warn(`⚠️ [GROQ WORKER] API call failed with status ${resp.status}:`, errBody);
-      return;
-    }
-
-    const data = await resp.json();
-    const rawContent = data.choices?.[0]?.message?.content;
+    const rawContent = data?.choices?.[0]?.message?.content;
     if (!rawContent) return;
 
     const parsed = JSON.parse(rawContent);
@@ -147,9 +154,13 @@ export async function extractMemoriesAsync({
       }
     }
   } catch (err) {
-    if (err.name !== "AbortError") {
+    if (err?.status) {
+      console.warn(`⚠️ [GROQ WORKER] API call failed (${err.status}):`, err.body || err.message);
+    } else if (err.name !== "AbortError") {
       console.warn("⚠️ [GROQ WORKER] Memory extraction error:", err.message);
     }
+  } finally {
+    clearTimeout(timeout);
   }
 }
 

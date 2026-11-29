@@ -1,5 +1,6 @@
 import SystemSetting from "../models/SystemSetting.js";
 import { geminiKeyManager } from "./geminiKeyManager.js";
+import { groqKeyManager } from "./groqKeyManager.js";
 
 /**
  * Service to manage global system configurations with zero-latency in-memory cache
@@ -56,10 +57,11 @@ class SystemSettingsService {
 
   getConfig() {
     const geminiKeys = geminiKeyManager.getKeys();
+    const groqKeys = groqKeyManager.getKeys();
     return {
       primaryModel: this.getPrimaryModel(),
       geminiKeysCount: geminiKeys.length,
-      groqAvailable: !!process.env.GROQ_API_KEY,
+      groqAvailable: groqKeys.length > 0,
       models: {
         gemini: {
           name: "Google Gemini",
@@ -72,7 +74,7 @@ class SystemSettingsService {
         groq: {
           name: "Groq Cloud LPU",
           defaultModel: "qwen/qwen3.8-27b",
-          keysActive: process.env.GROQ_API_KEY ? 1 : 0,
+          keysActive: groqKeys.length,
           totalRpm: 30,
           totalRpd: 14400,
           strengths: "Ultra-low latency (~80ms first token), optimized for quick conversational chit-chat.",

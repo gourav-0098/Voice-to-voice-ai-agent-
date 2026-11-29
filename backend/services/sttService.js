@@ -9,11 +9,11 @@
 import dotenv from "dotenv";
 import path from "path";
 import { fileURLToPath } from "url";
+import { groqKeyManager, createGroqHttpError } from "./groqKeyManager.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(__dirname, "../.env") });
 
-const GROQ_API_KEY = process.env.GROQ_API_KEY;
 const DEEPGRAM_API_KEY = process.env.DEEPGRAM_API_KEY;
 
 /**
@@ -31,28 +31,34 @@ export async function transcribeAudio(audioBuffer, mimeType = "audio/webm", lang
     throw new Error("Empty audio buffer provided for transcription");
   }
 
-  // 1. Try Groq Whisper Large v3 Turbo (Primary)
-  if (GROQ_API_KEY) {
+  // 1. Try Groq Whisper Large v3 Turbo (Primary -> backup key on key/service failure only)
+  if (groqKeyManager.hasConfiguredKey()) {
     try {
-      const ext = mimeType.includes("wav") ? "wav" : mimeType.includes("ogg") ? "ogg" : "webm";
-      const blob = new Blob([audioBuffer], { type: mimeType });
-      const formData = new FormData();
-      formData.append("file", blob, `input.${ext}`);
-      formData.append("model", "whisper-large-v3-turbo");
-      formData.append("response_format", "json");
-      if (language && language !== "all") {
-        formData.append("language", language);
-      }
+      return await groqKeyManager.executeWithFailover(async (apiKey) => {
+        const ext = mimeType.includes("wav") ? "wav" : mimeType.includes("ogg") ? "ogg" : "webm";
+        const blob = new Blob([audioBuffer], { type: mimeType });
+        const formData = new FormData();
+        formData.append("file", blob, `input.${ext}`);
+        formData.append("model", "whisper-large-v3-turbo");
+        formData.append("response_format", "json");
+        if (language && language !== "all") {
+          formData.append("language", language);
+        }
 
-      const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${GROQ_API_KEY}`,
-        },
-        body: formData,
-      });
+        const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+          },
+          body: formData,
+        });
 
-      if (res.ok) {
+        if (!res.ok) {
+          const errText = await res.text();
+          console.warn(`⚠️ [STT GROQ WARNING] Status ${res.status}:`, errText);
+          throw createGroqHttpError(res.status, errText, "Groq STT");
+        }
+
         const data = await res.json();
         const text = (data.text || "").trim();
         const latencyMs = Math.round(performance.now() - tStart);
@@ -62,10 +68,7 @@ export async function transcribeAudio(audioBuffer, mimeType = "audio/webm", lang
           provider: "groq_whisper_turbo",
           latencyMs,
         };
-      } else {
-        const errText = await res.text();
-        console.warn(`⚠️ [STT GROQ WARNING] Status ${res.status}:`, errText);
-      }
+      });
     } catch (groqErr) {
       console.warn("⚠️ [STT GROQ ERROR] Falling back to Deepgram:", groqErr.message);
     }
