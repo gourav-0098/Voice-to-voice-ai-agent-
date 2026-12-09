@@ -277,8 +277,8 @@ export function buildEvidencePack({
   rawEvidence.sort((a, b) => b.authorityScore - a.authorityScore);
   const topEvidence = rawEvidence.slice(0, 4);
 
-  // Take top 3 discourse items
-  const topDiscourse = rawDiscourse.slice(0, 3);
+  // Take top 3 non-synthetic discourse items (never inject synthetic items into model prompts)
+  const topDiscourse = rawDiscourse.filter((d) => d.corpusOrigin !== "synthetic").slice(0, 3);
 
   // 5. Calculate Aggregate Confidence
   let confidenceLevel = "LOW";

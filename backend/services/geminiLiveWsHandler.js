@@ -289,6 +289,15 @@ export function setupGeminiLiveWebSocket(httpServer) {
           await sessionInstance.connect();
         }
 
+        if (ws.readyState !== WebSocket.OPEN) {
+          if (typeof sessionInstance.close === "function") {
+            await sessionInstance.close().catch(() => {});
+          } else if (typeof sessionInstance.stop === "function") {
+            await sessionInstance.stop().catch(() => {});
+          }
+          return null;
+        }
+
         session = sessionInstance;
         isInitialized = true;
 

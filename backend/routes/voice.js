@@ -2,6 +2,7 @@ import express from "express";
 import multer from "multer";
 import { verifyToken, optionalVerifyToken } from "../middleware/auth.js";
 import { voiceLimiter } from "../middleware/security.js";
+import { isAuthorizedBehaviorLabRequest } from "../services/behaviorLabAuth.js";
 import Conversation from "../models/Conversation.js";
 import memoryService from "../services/memoryService.js";
 import adaptiveRagService from "../services/adaptiveRagService.js";
@@ -267,7 +268,7 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
   // Automated Behavior Lab requests: bypass rate limiter
   // Free / Guest users: 10 calls/hour, 50 calls/day
   // Logged-in users: 30 calls/hour, unlimited daily
-  const isLab = req.headers["x-behavior-lab"] === "true" || req.headers["x-guest-id"]?.startsWith("lab_");
+  const isLab = isAuthorizedBehaviorLabRequest(req);
   let quota = null;
   if (isLab) {
     quota = { allowed: true, remainingHourly: 10000, remainingDaily: 10000 };
@@ -795,7 +796,7 @@ router.post("/", voiceLimiter, optionalVerifyToken, async (req, res) => {
   console.log("📍 [VOICE CHECKPOINT 1] Received voice request from:", isGuest ? `Guest (${guestIdentifier})` : user.email);
 
   try {
-    const isLab = req.headers["x-behavior-lab"] === "true" || req.headers["x-guest-id"]?.startsWith("lab_");
+    const isLab = isAuthorizedBehaviorLabRequest(req);
     let quota = null;
     if (isLab) {
       quota = { allowed: true, isAdmin: true, remainingHourly: "Unlimited", remainingDaily: "Unlimited", totalHourly: "∞", totalDaily: "∞" };
@@ -1019,16 +1020,18 @@ router.post("/", voiceLimiter, optionalVerifyToken, async (req, res) => {
         .catch((err) => console.warn("⚠️ Qdrant async save warning:", err.message));
     }
 
-    // 7. Synthesize speech using Deepgram TTS
+    // 7. Synthesize speech using Deepgram TTS (skip for authorized lab/text-only runs)
     const selectedVoiceModel = req.body?.voiceModel || "flux-alexis-en";
-    console.log(`📍 [VOICE CHECKPOINT 9] Requesting Deepgram TTS (${selectedVoiceModel})...`);
     let audioPayload = null;
-    const ttsStart = Date.now();
-    try {
-      audioPayload = await deepgramTts.generateSpeech(aiReply, selectedVoiceModel);
-      console.log(`🔊 [VOICE CHECKPOINT 9] Deepgram TTS generated in ${Date.now() - ttsStart}ms (${audioPayload?.audioBase64?.length || 0} base64 chars)`);
-    } catch (ttsErr) {
-      console.warn("⚠️ [VOICE CHECKPOINT 9] Deepgram TTS failed, falling back to browser speech synthesis:", ttsErr.message);
+    if (!isLab && !req.body?.skipAudio && !req.body?.textOnly) {
+      console.log(`📍 [VOICE CHECKPOINT 9] Requesting Deepgram TTS (${selectedVoiceModel})...`);
+      const ttsStart = Date.now();
+      try {
+        audioPayload = await deepgramTts.generateSpeech(aiReply, selectedVoiceModel);
+        console.log(`🔊 [VOICE CHECKPOINT 9] Deepgram TTS generated in ${Date.now() - ttsStart}ms (${audioPayload?.audioBase64?.length || 0} base64 chars)`);
+      } catch (ttsErr) {
+        console.warn("⚠️ [VOICE CHECKPOINT 9] Deepgram TTS failed, falling back to browser speech synthesis:", ttsErr.message);
+      }
     }
 
     // 8. Store in Semantic Cache with strict user scoping (never cache PERSONA, lab, or fallback replies)
@@ -1099,7 +1102,7 @@ router.post("/debate/turn", voiceLimiter, optionalVerifyToken, async (req, res) 
   const guestIdentifier = `guest_${getGuestIdentifier(req)}`;
 
   try {
-    const isLab = req.headers["x-behavior-lab"] === "true" || req.headers["x-guest-id"]?.startsWith("lab_");
+    const isLab = isAuthorizedBehaviorLabRequest(req);
     let quota = null;
     if (isLab) {
       quota = { allowed: true, isAdmin: true, remainingHourly: "Unlimited", remainingDaily: "Unlimited", totalHourly: "∞", totalDaily: "∞" };

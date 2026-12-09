@@ -197,8 +197,8 @@ await test("3. Streaming slow-first-token timeout (TTFT): aborts stream, does NO
   let geminiCalls = 0;
 
   try {
-    process.env.GROQ_API_KEY = "gsk_stream_key_1";
-    process.env.GROQ_API_KEY2 = "gsk_stream_key_2";
+    process.env.GROQ_API_KEY = "mock-groq-stream-key-1";
+    process.env.GROQ_API_KEY2 = "mock-groq-stream-key-2";
 
     geminiKeyManager.executeWithFailover = async () => {
       geminiCalls++;
@@ -233,7 +233,7 @@ await test("3. Streaming slow-first-token timeout (TTFT): aborts stream, does NO
     });
     assert.equal(s1.provider, "gemini");
     assert.equal(s1.fullText, "Gemini rescued slow-first-token stream.");
-    assert.deepEqual(seenGroqKeys, ["gsk_stream_key_1"], "TTFT timeout MUST NOT trigger Key #2 failover");
+    assert.deepEqual(seenGroqKeys, ["mock-groq-stream-key-1"], "TTFT timeout MUST NOT trigger Key #2 failover");
     assert.equal(isProviderCircuitOpen("groq"), false, "Single TTFT failure keeps Groq breaker closed");
     assert.equal(geminiCalls, 1);
 
@@ -246,7 +246,7 @@ await test("3. Streaming slow-first-token timeout (TTFT): aborts stream, does NO
       chunkStallTimeoutMs: 50,
     });
     assert.equal(s2.provider, "gemini");
-    assert.deepEqual(seenGroqKeys, ["gsk_stream_key_1", "gsk_stream_key_1"]);
+    assert.deepEqual(seenGroqKeys, ["mock-groq-stream-key-1", "mock-groq-stream-key-1"]);
     assert.equal(isProviderCircuitOpen("groq"), true, "2nd TTFT failure in 30s must open Groq breaker");
 
     // Attempt 3 skips Groq completely via open circuit breaker
@@ -275,8 +275,8 @@ await test("4. Streaming stall-mid-stream (5s inter-chunk) & long healthy stream
   let geminiCalls = 0;
 
   try {
-    process.env.GROQ_API_KEY = "gsk_stall_1";
-    process.env.GROQ_API_KEY2 = "gsk_stall_2";
+    process.env.GROQ_API_KEY = "mock-groq-stall-key-1";
+    process.env.GROQ_API_KEY2 = "mock-groq-stall-key-2";
 
     geminiKeyManager.executeWithFailover = async () => {
       geminiCalls++;
@@ -313,7 +313,7 @@ await test("4. Streaming stall-mid-stream (5s inter-chunk) & long healthy stream
     });
     assert.equal(stalledRes.provider, "gemini");
     assert.equal(stalledRes.fullText, "Gemini completed stalled mid-stream response.");
-    assert.deepEqual(seenGroqKeys, ["gsk_stall_1"], "Mid-stream stall MUST NOT trigger Key #2 failover");
+    assert.deepEqual(seenGroqKeys, ["mock-groq-stall-key-1"], "Mid-stream stall MUST NOT trigger Key #2 failover");
     assert.equal(isProviderCircuitOpen("groq"), false, "Single stall keeps breaker closed");
     assert.equal(geminiCalls, 1);
 
@@ -374,8 +374,8 @@ await test("5. aiService.js voice calls share non-streaming timeout, no-Key2 tim
   let geminiCalls = 0;
 
   try {
-    process.env.GROQ_API_KEY = "gsk_voice_cb_1";
-    process.env.GROQ_API_KEY2 = "gsk_voice_cb_2";
+    process.env.GROQ_API_KEY = "mock-groq-voice-key-1";
+    process.env.GROQ_API_KEY2 = "mock-groq-voice-key-2";
 
     geminiKeyManager.executeWithFailover = async () => {
       geminiCalls++;
@@ -403,7 +403,7 @@ await test("5. aiService.js voice calls share non-streaming timeout, no-Key2 tim
       timeoutMs: 50,
     });
     assert.equal(v1.provider, "fallback");
-    assert.deepEqual(groqKeysUsed, ["gsk_voice_cb_1"], "Voice timeout MUST NOT fail over to Key #2");
+    assert.deepEqual(groqKeysUsed, ["mock-groq-voice-key-1"], "Voice timeout MUST NOT fail over to Key #2");
     assert.equal(isProviderCircuitOpen("groq"), false);
 
     // Call 2 within 30s -> trips Groq breaker (2/2)

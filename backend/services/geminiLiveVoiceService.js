@@ -187,7 +187,13 @@ export class GeminiLiveVoiceSession extends EventEmitter {
         ...this.customConfig,
       };
 
-      this.session = await this.ai.live.connect({
+      const connectTimeoutMs = Number(
+        this.customConfig?.connectTimeoutMs ||
+          process.env.GEMINI_LIVE_CONNECT_TIMEOUT_MS ||
+          15000
+      );
+      let connectTimer = null;
+      const connectPromise = this.ai.live.connect({
         model: this.model,
         config: liveConnectConfig,
         callbacks: {
@@ -212,6 +218,16 @@ export class GeminiLiveVoiceSession extends EventEmitter {
           },
         },
       });
+      const timeoutPromise = new Promise((_, reject) => {
+        connectTimer = setTimeout(() => {
+          reject(new Error(`Gemini Live connect timeout after ${connectTimeoutMs}ms`));
+        }, connectTimeoutMs);
+      });
+      try {
+        this.session = await Promise.race([connectPromise, timeoutPromise]);
+      } finally {
+        if (connectTimer) clearTimeout(connectTimer);
+      }
 
       this.isConnected = true;
       this.isConnecting = false;

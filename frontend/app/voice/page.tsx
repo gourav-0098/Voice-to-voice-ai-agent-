@@ -2645,7 +2645,7 @@ export default function VoicePage() {
                   <span className="text-[9px] text-slate-500">▾</span>
                 </button>
                 {showEffortPopover && (
-                  <div className="absolute bottom-full left-0 z-50 mb-1.5 w-40 rounded-xl border border-slate-200 bg-white p-1.5 text-xs shadow-xl animate-in fade-in zoom-in-95 duration-100 dark:border-white/15 dark:bg-zinc-900">
+                  <div className="absolute top-full left-0 z-50 mt-1.5 w-40 rounded-xl border border-slate-200 bg-white p-1.5 text-xs shadow-xl animate-in fade-in zoom-in-95 duration-100 dark:border-white/15 dark:bg-zinc-900">
                     <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
                       Global Effort
                     </div>
