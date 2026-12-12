@@ -128,6 +128,7 @@ export async function generateSarvamSpeech(text, speakerName = DEFAULT_SARVAM_SP
       audioBase64,
       format: "audio/mp3",
       model: `sarvam-${targetSpeaker}`,
+      ttsSource: "sarvam",
       latencyMs,
     };
   } catch (err) {

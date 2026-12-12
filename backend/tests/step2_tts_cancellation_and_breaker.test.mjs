@@ -4,6 +4,7 @@ import deepgramTts, {
   resetDeepgramTtsCircuitBreaker,
   getDeepgramTtsCircuitState,
 } from "../services/deepgramTtsService.js";
+import sarvamTtsService from "../services/sarvamTtsService.js";
 
 test("[MOCKED] Deepgram healthy returns audio/wav and resets breaker", async () => {
   resetDeepgramTtsCircuitBreaker();
@@ -29,11 +30,14 @@ test("[MOCKED] Deepgram healthy returns audio/wav and resets breaker", async () 
   }
 });
 
-test("[MOCKED] Deepgram forced timeout (50ms) and forced 503 error trip 2-failure breaker for 60s", async () => {
+test("[MOCKED] Deepgram forced timeout (50ms) and forced 503 error trip 2-failure breaker for 60s and recover after 60s", async () => {
   resetDeepgramTtsCircuitBreaker();
   const prevFetch = globalThis.fetch;
   const prevKey = process.env.DEEPGRAM_API_KEY;
   const prevTimeout = process.env.DEEPGRAM_TTS_TIMEOUT_MS;
+  const prevDateNow = Date.now;
+  let now = 1_700_000_000_000;
+  Date.now = () => now;
   process.env.DEEPGRAM_API_KEY = "mock-dg-key";
   process.env.DEEPGRAM_TTS_TIMEOUT_MS = "50";
 
@@ -51,25 +55,35 @@ test("[MOCKED] Deepgram forced timeout (50ms) and forced 503 error trip 2-failur
         });
       });
     }
-    return { ok: false, status: 503, text: async () => "Service Unavailable" };
+    if (fetchCalls === 2) {
+      return { ok: false, status: 503, text: async () => "Service Unavailable" };
+    }
+    return {
+      ok: true,
+      headers: new Headers({ "dg-model-name": "alexis", "dg-model-uuid": "u1", "dg-request-id": "r2" }),
+      arrayBuffer: async () => new TextEncoder().encode("RIFF_RECOVERED").buffer,
+    };
   };
 
   try {
-    const t1 = performance.now();
     await deepgramTts.generateSpeech("First timeout", "flux-alexis-en");
-    const ms1 = Math.round(performance.now() - t1);
     assert.equal(getDeepgramTtsCircuitState().open, false);
 
-    const t2 = performance.now();
     await deepgramTts.generateSpeech("Second failure", "flux-alexis-en");
-    const ms2 = Math.round(performance.now() - t2);
     assert.equal(getDeepgramTtsCircuitState().open, true);
 
     const callsBeforeOpen = fetchCalls;
     await deepgramTts.generateSpeech("While breaker open", "flux-alexis-en");
     assert.equal(fetchCalls, callsBeforeOpen, "Deepgram fetch must be skipped when breaker is open");
-    console.log(`[MOCKED] Forced timeout=${ms1}ms, forced error=${ms2}ms`);
+
+    // Advance clock past 60s cooldown and verify recovery
+    now += 60_001;
+    assert.equal(getDeepgramTtsCircuitState().open, false);
+    const recovered = await deepgramTts.generateSpeech("After cooldown", "flux-alexis-en");
+    assert.ok(recovered && recovered.ttsSource === "deepgram");
+    assert.equal(fetchCalls, callsBeforeOpen + 1);
   } finally {
+    Date.now = prevDateNow;
     globalThis.fetch = prevFetch;
     if (prevKey === undefined) delete process.env.DEEPGRAM_API_KEY;
     else process.env.DEEPGRAM_API_KEY = prevKey;
@@ -79,10 +93,12 @@ test("[MOCKED] Deepgram forced timeout (50ms) and forced 503 error trip 2-failur
   }
 });
 
-test("[MOCKED] Caller AbortSignal (barge-in) cancels immediately and returns null", async () => {
+test("[MOCKED] Caller AbortSignal (barge-in) cancels Deepgram and Sarvam immediately", async () => {
   resetDeepgramTtsCircuitBreaker();
   const ac = new AbortController();
   ac.abort();
-  const res = await deepgramTts.generateSpeech("Should cancel", "flux-alexis-en", { signal: ac.signal });
-  assert.equal(res, null);
+  const dgRes = await deepgramTts.generateSpeech("Should cancel", "flux-alexis-en", { signal: ac.signal });
+  const sarvamRes = await sarvamTtsService.generateSarvamSpeech("Should cancel", "aditya", "hi-IN", { signal: ac.signal });
+  assert.equal(dgRes, null);
+  assert.equal(sarvamRes, null);
 });

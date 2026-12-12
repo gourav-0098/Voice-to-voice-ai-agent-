@@ -41,11 +41,12 @@ export function extractSpokenSummary(text, maxSentences = 3, maxChars = 420) {
   return out.slice(0, maxChars).trim();
 }
 
-const wsTtsMetrics = { total: 0, deepgram: 0, edge: 0, none: 0 };
+const wsTtsMetrics = { total: 0, deepgram: 0, edge: 0, sarvam: 0, none: 0 };
 
 function recordWsTtsProvider(ttsSource) {
   wsTtsMetrics.total += 1;
   if (ttsSource === "deepgram") wsTtsMetrics.deepgram += 1;
+  else if (ttsSource === "sarvam") wsTtsMetrics.sarvam += 1;
   else if (ttsSource === "edge") wsTtsMetrics.edge += 1;
   else wsTtsMetrics.none += 1;
   const fallbackCount = wsTtsMetrics.edge + wsTtsMetrics.none;

@@ -136,6 +136,7 @@ export async function generateSpeech(text, voiceModel = MODEL_NAME, { signal } =
         format: "audio/mp3",
         model: `sarvam-${speaker}`,
         modelUuid: "sarvam-bulbul-v3",
+        ttsSource: "sarvam",
       };
     }
     console.warn(`⚠️ [TTS ROUTER] Sarvam '${speaker}' failed, using gender-matched Edge-TTS fallback...`);
