@@ -94,6 +94,7 @@ export async function generateEdgeSpeech(text, voiceName = DEFAULT_HINDI_VOICE, 
       format: "audio/mp3",
       voice: targetVoice,
       latencyMs,
+      ttsSource: "edge",
     };
   } catch (err) {
     console.error(`❌ [EDGE-TTS ERROR] Failed to synthesize with ${targetVoice}:`, err.message);

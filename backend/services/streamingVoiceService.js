@@ -206,6 +206,7 @@ export async function streamVoiceResponse({
   const t0 = Date.now();
   let firstTokenTime = null;
   let firstAudioTime = null;
+  let lastTtsSource = "none";
   let fullGeneratedText = "";
   let currentSentenceBuffer = "";
   let sentenceIndex = 0;
@@ -249,11 +250,13 @@ export async function streamVoiceResponse({
       try {
         const audioPayload = await synthesizeSentenceAudio(clean, voiceModel);
         if (audioPayload && audioPayload.audioBase64) {
+          lastTtsSource = audioPayload.ttsSource || (audioPayload.format === "audio/wav" ? "deepgram" : "edge");
           completedChunks.set(sIndex, {
             index: sIndex,
             text: clean,
             audio: audioPayload.audioBase64,
             format: audioPayload.format || "audio/wav",
+            ttsSource: lastTtsSource,
             latencyMs: Date.now() - sStart,
             totalElapsedMs: Date.now() - t0,
             model: audioPayload.model,
@@ -537,6 +540,7 @@ export async function streamVoiceResponse({
     firstAudioTimeMs: firstAudioTime || Date.now() - t0,
     totalLatencyMs: Date.now() - t0,
     sentenceCount: sentenceIndex,
+    ttsSource: lastTtsSource,
   };
 }
 

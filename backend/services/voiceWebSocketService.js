@@ -26,6 +26,18 @@ import {
   isResearchMode,
 } from "./modeContract.js";
 
+const wsTtsMetrics = { total: 0, deepgram: 0, edge: 0, none: 0 };
+
+function recordWsTtsProvider(ttsSource) {
+  wsTtsMetrics.total += 1;
+  if (ttsSource === "deepgram") wsTtsMetrics.deepgram += 1;
+  else if (ttsSource === "edge") wsTtsMetrics.edge += 1;
+  else wsTtsMetrics.none += 1;
+  const fallbackCount = wsTtsMetrics.edge + wsTtsMetrics.none;
+  const fallbackRatePct = Math.round((fallbackCount / wsTtsMetrics.total) * 100);
+  console.log(`📊 [WS VOICE TTS] provider=${ttsSource} fallbackRate=${fallbackRatePct}% (turns=${wsTtsMetrics.total})`);
+}
+
 // Helper to validate WebSocket Origin header
 export function isAllowedWsOrigin(origin) {
   if (!origin) return true; // Direct non-browser clients (tests, CLI)
@@ -316,6 +328,11 @@ export function setupVoiceWebSocket(httpServer) {
               console.warn("⚠️ [WS VOICE TTS] Synthesis failed/timed out:", ttsErr?.message || ttsErr);
             }
 
+            const resolvedTtsSource = audioPayload?.audioBase64
+              ? (audioPayload.ttsSource || (audioPayload.format === "audio/wav" ? "deepgram" : "edge"))
+              : "none";
+            recordWsTtsProvider(resolvedTtsSource);
+
             if (ws.readyState === WebSocket.OPEN) {
               const donePayload = {
                 type: "turn_complete",
@@ -324,6 +341,7 @@ export function setupVoiceWebSocket(httpServer) {
                 thinkingSteps: thinkingResult.thinkingSteps,
                 audio: audioPayload?.audioBase64 || null,
                 audioFormat: audioPayload?.format || "audio/mp3",
+                ttsSource: resolvedTtsSource,
                 citations: thinkingResult.citations,
                 firstAudioTimeMs: thinkingResult.totalDurationMs,
                 totalLatencyMs: thinkingResult.totalDurationMs,
@@ -506,11 +524,14 @@ export function setupVoiceWebSocket(httpServer) {
           });
 
           // Send Turn Completion with Full Latency Telemetry
+          const streamTtsSource = streamResult.ttsSource || "none";
+          recordWsTtsProvider(streamTtsSource);
           if (ws.readyState === WebSocket.OPEN) {
             const turnCompletePayload = {
               type: "turn_complete",
               fullText: streamResult.fullText,
               reply: streamResult.fullText,
+              ttsSource: streamTtsSource,
               firstAudioTimeMs: streamResult.firstAudioTimeMs,
               totalLatencyMs: streamResult.totalLatencyMs,
               sentenceCount: streamResult.sentenceCount,
