@@ -53,6 +53,10 @@ export function sanitizeCitationUrl(rawUrl) {
 export function classifyCorpusOrigin(item = {}) {
   if (!item || typeof item !== "object") return "synthetic";
   if (item.isSynthetic === true) return "synthetic";
+  const rawOrigin = String(item.origin || "").trim().toLowerCase();
+  if (rawOrigin === "synthetic" || rawOrigin === "synthetic_discourse") {
+    return "synthetic";
+  }
 
   const explicit = String(item.corpusOrigin || item.origin || "").trim().toLowerCase();
   const validUrl = sanitizeCitationUrl(item.sourceUrl || item.source_url || item.url);
@@ -204,7 +208,9 @@ export function buildEvidencePack({
       const cleanArg = cleanForSpokenContext(dItem.counterArgument || dItem.argument || "");
       const cleanClaim = cleanForSpokenContext(dItem.criticism || dItem.claim || "");
       if (cleanArg.length > 15 || cleanClaim.length > 15) {
-        const dOrigin = dItem.corpusOrigin || (String(dItem.origin || "").toLowerCase() === "synthetic" ? "synthetic" : "discourse");
+        const dOrigin = classifyCorpusOrigin(dItem) === "synthetic"
+          ? "synthetic"
+          : (dItem.corpusOrigin || "discourse");
         rawDiscourse.push({
           topic: dItem.topic || topic,
           perspective: dItem.perspective || (cleanArg ? "Supporter / Rebuttal" : "Critical Viewpoint"),

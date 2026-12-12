@@ -291,9 +291,9 @@ export function setupGeminiLiveWebSocket(httpServer) {
 
         if (ws.readyState !== WebSocket.OPEN) {
           if (typeof sessionInstance.close === "function") {
-            await sessionInstance.close().catch(() => {});
+            await Promise.resolve(sessionInstance.close()).catch(() => {});
           } else if (typeof sessionInstance.stop === "function") {
-            await sessionInstance.stop().catch(() => {});
+            await Promise.resolve(sessionInstance.stop()).catch(() => {});
           }
           return null;
         }

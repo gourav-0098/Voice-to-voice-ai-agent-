@@ -80,8 +80,8 @@ await test("3. getPersonaGrounding activates local_fallback_corpus when ENABLE_P
   const res = await getPersonaGrounding("Why is inflation high and what about BJP economic growth?", "andhbhakt", {
     isPersonaTurn: true,
   });
-  assert.ok(res.contextPrompt.length > 0, "Expected non-empty contextPrompt from local fallback when flag=true");
   assert.ok(res.ragSource && res.ragSource !== "disabled_by_flag", `Expected active ragSource, got ${res.ragSource}`);
+  assert.equal(res.contextPrompt.includes("[SYNTHETIC / UNVERIFIED]"), false, "Synthetic corpus entries must never enter contextPrompt when flag=true");
   delete process.env.ENABLE_PERSONA_CORPUS_GROUNDING;
 });
 
@@ -90,8 +90,8 @@ await test("4. Non-persona calls ({ isPersonaTurn: false }) remain active regard
   const res = await getPersonaGrounding("Why is inflation high and what about BJP economic growth?", "andhbhakt", {
     isPersonaTurn: false,
   });
-  assert.ok(res.contextPrompt.length > 0, "Debate / non-persona grounding should still run when isPersonaTurn=false");
   assert.notEqual(res.ragSource, "disabled_by_flag");
+  assert.equal(res.contextPrompt.includes("[SYNTHETIC / UNVERIFIED]"), false, "Synthetic corpus entries must never enter contextPrompt on non-persona turns");
 });
 
 // Mount /api/voice + /ws/voice offline integration harness

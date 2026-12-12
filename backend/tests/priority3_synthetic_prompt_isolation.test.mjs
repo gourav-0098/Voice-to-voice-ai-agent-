@@ -6,10 +6,10 @@ test("buildEvidencePack: excludes synthetic stats_and_facts and unlinked fact_ch
   const synthFactSentinel = "SYNTH_SENTINEL_FACT_987654";
   const synthCounterSentinel = "SYNTH_SENTINEL_COUNTER_654321";
   const unlinkedFcSentinel = "UNLINKED_FC_SENTINEL_112233";
-  const sourcedSentinel = "SOURCED_VERIFIED_EVIDENCE_445566";
+  const sourcedSentinel = "Press Information Bureau confirmed 12.4 percent growth in FY24.";
 
   const pack = buildEvidencePack({
-    qdrantItems: [
+    qdrantResults: [
       {
         text: synthFactSentinel,
         origin: "synthetic",
@@ -17,25 +17,32 @@ test("buildEvidencePack: excludes synthetic stats_and_facts and unlinked fact_ch
         isSynthetic: true,
         sourceName: "Internal Synthetic Corpus",
       },
-    ],
-    factChecks: [
-      {
-        claim: unlinkedFcSentinel,
-        verdict: "False",
-        explanation: "Unlinked synthetic fact check",
-        origin: "synthetic",
-        corpusOrigin: "synthetic",
-      },
-    ],
-    wikiEvidence: [
       {
         text: sourcedSentinel,
         counterArgument: synthCounterSentinel,
+        statsAndFacts: synthCounterSentinel,
         sourceName: "Press Information Bureau",
+        sourceType: "Government / Official Data",
         sourceUrl: "https://pib.gov.in/PressReleasePage.aspx?PRID=12345",
         authorityScore: 0.95,
         isPrimary: true,
         corpusOrigin: "sourced",
+      },
+    ],
+    webResults: [
+      {
+        title: "PIB Official Release",
+        snippet: sourcedSentinel,
+        url: "https://pib.gov.in/PressReleasePage.aspx?PRID=12345",
+      },
+    ],
+    discourseResults: [
+      {
+        claim: unlinkedFcSentinel,
+        argument: "Unlinked synthetic fact check",
+        isSynthetic: true,
+        origin: "synthetic",
+        corpusOrigin: "discourse",
       },
     ],
   });
@@ -44,5 +51,5 @@ test("buildEvidencePack: excludes synthetic stats_and_facts and unlinked fact_ch
   assert.equal(pack.spokenEvidenceContext.includes(synthCounterSentinel), false);
   assert.equal(pack.spokenEvidenceContext.includes(unlinkedFcSentinel), false);
   assert.equal(pack.spokenEvidenceContext.includes("[SYNTHETIC / UNVERIFIED]"), false);
-  assert.equal(pack.evidence.length > 0 || pack.spokenEvidenceContext.includes(sourcedSentinel) || pack.discourse.length === 0, true);
+  assert.equal(pack.spokenEvidenceContext.includes(sourcedSentinel), true);
 });

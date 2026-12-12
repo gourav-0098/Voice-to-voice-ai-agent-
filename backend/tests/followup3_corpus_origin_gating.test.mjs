@@ -154,10 +154,11 @@ await test("4. buildEvidencePack excludes synthetic entries from [PRIMARY SOURCE
   assert.equal(pack.evidence[0].sourceName, "The Hindu");
   assert.ok(pack.uiCitations.length === 1 && pack.uiCitations[0].url.includes("thehindu.com"));
 
-  // Synthetic entries must be inside discourse with [SYNTHETIC / UNVERIFIED], never [PRIMARY SOURCE] / [REPORTED]
-  assert.equal(pack.discourse.length, 2);
-  assert.ok(pack.discourse.every((d) => d.corpusOrigin === "synthetic" && d.authorityScore === null && d.isPrimary === false));
-  assert.ok(pack.spokenEvidenceContext.includes("[SYNTHETIC / UNVERIFIED]"));
+  // Synthetic entries must be excluded from discourse and spokenEvidenceContext (never enter model prompts)
+  assert.equal(pack.discourse.length, 0);
+  assert.ok(!pack.spokenEvidenceContext.includes("[SYNTHETIC / UNVERIFIED]"));
+  assert.ok(!pack.spokenEvidenceContext.includes("80 crore"), "Synthetic entry must never appear in spokenEvidenceContext");
+  assert.ok(!pack.spokenEvidenceContext.includes("Kumbh"), "Unlinked fact-check summary must never appear in spokenEvidenceContext");
 
   const evidenceSection = pack.spokenEvidenceContext.split("-- RETRIEVED PUBLIC DISCOURSE & PERSPECTIVES --")[0];
   assert.ok(!evidenceSection.includes("80 crore"), "Synthetic entry must never appear inside RETRIEVED FACTUAL & PRIMARY-SOURCE MATERIAL");
@@ -180,7 +181,7 @@ await test("4. buildEvidencePack excludes synthetic entries from [PRIMARY SOURCE
   assert.equal(syntheticOnlyPack.uiCitations.length, 0);
   assert.ok(!syntheticOnlyPack.spokenEvidenceContext.includes("[PRIMARY SOURCE]"));
   assert.ok(!syntheticOnlyPack.spokenEvidenceContext.includes("[REPORTED]"));
-  assert.ok(syntheticOnlyPack.spokenEvidenceContext.includes("[SYNTHETIC / UNVERIFIED]"));
+  assert.equal(syntheticOnlyPack.spokenEvidenceContext, "");
 });
 
 await test("5. getPersonaGrounding (Debate Arena / flag ON) never stamps synthetic entries as [PRIMARY SOURCE] or [REPORTED]", async () => {
