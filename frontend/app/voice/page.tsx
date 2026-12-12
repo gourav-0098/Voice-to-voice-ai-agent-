@@ -624,6 +624,8 @@ export default function VoicePage() {
   const [lastTtfa, setLastTtfa] = useState<number | null>(null);
   const currentStreamTextRef = useRef<string>("");
   const activeAiMsgIdRef = useRef<string | null>(null);
+  const wsTurnHasAudioRef = useRef<boolean>(false);
+  const wsTurnCompletedRef = useRef<boolean>(false);
 
   // Smart VAD (Voice Activity Detection) Refs
   const noiseFloorRef = useRef<number>(0.012);
@@ -820,11 +822,12 @@ export default function VoicePage() {
     listening,
   ]);
 
-  // Audio Stream Queue speaking listeners
+  // Audio Stream Queue speaking listeners (single unified effect)
   useEffect(() => {
     const queue = audioQueueRef.current;
     queue.onStartSpeaking = () => {
       setIsAiSpeaking(true);
+      setPipelineState("speaking");
       stopListeningRef.current(false);
     };
     queue.onStopSpeaking = () => {
@@ -832,10 +835,12 @@ export default function VoicePage() {
       if (handsFreeRef.current && isStartedRef.current) {
         setTimeout(() => {
           startListeningRef.current();
-        }, 450);
+        }, 400);
       }
     };
     return () => {
+      queue.onStartSpeaking = undefined;
+      queue.onStopSpeaking = undefined;
       queue.stop();
     };
   }, []);
@@ -1938,24 +1943,9 @@ export default function VoicePage() {
     };
   }, [stopAiSpeaking]);
 
-  // Setup Real-Time Streaming WebSocket & Pipelined Audio Queue Hook
+  // Setup Real-Time Streaming WebSocket
   useEffect(() => {
-    // 1. AudioQueue event listeners
-    audioQueueRef.current.onStartSpeaking = () => {
-      setIsAiSpeaking(true);
-      setPipelineState("speaking");
-    };
-
-    audioQueueRef.current.onStopSpeaking = () => {
-      setIsAiSpeaking(false);
-      if (handsFreeRef.current && isStartedRef.current) {
-        setTimeout(() => {
-          startListeningRef.current();
-        }, 400);
-      }
-    };
-
-    // 2. Establish Voice WebSocket duplex connection
+    // Establish Voice WebSocket duplex connection
     if (typeof window === "undefined") return;
 
     let ws: WebSocket | null = null;
@@ -2038,7 +2028,10 @@ export default function VoicePage() {
             if (!lastTtfa && msg.totalElapsedMs) {
               setLastTtfa(msg.totalElapsedMs);
             }
-            audioQueueRef.current.enqueue(msg.audio, msg.format || "audio/wav", msg.text, msg.index);
+            if (msg.audio) {
+              wsTurnHasAudioRef.current = true;
+              audioQueueRef.current.enqueue(msg.audio, msg.format || "audio/wav", msg.text, msg.index);
+            }
           } else if (msg.type === "turn_complete" || msg.type === "done") {
             setIsAiLoading(false);
             if (msg.firstAudioTimeMs) {
@@ -2054,6 +2047,16 @@ export default function VoicePage() {
             if (completeText) {
               setAiResponse(completeText);
             }
+            if (!wsTurnCompletedRef.current) {
+              wsTurnCompletedRef.current = true;
+              if (msg.audio && !wsTurnHasAudioRef.current) {
+                wsTurnHasAudioRef.current = true;
+                audioQueueRef.current.enqueue(msg.audio, msg.audioFormat || "audio/mp3", completeText, 0);
+              } else if (!msg.audio && !wsTurnHasAudioRef.current && completeText) {
+                speakAiResponse(completeText);
+              }
+            }
+            wsTurnHasAudioRef.current = false;
             setMessages((prev) => {
               const activeId = activeAiMsgIdRef.current;
               if (!activeId) return prev;
