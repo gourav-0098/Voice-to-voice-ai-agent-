@@ -297,14 +297,24 @@ export function setupVoiceWebSocket(httpServer) {
               activeVoiceModel = ws._preferredVoiceModel;
             }
 
+            const ttsAbortController = new AbortController();
+            const ttsSignal = turnAbortController
+              ? AbortSignal.any([ttsAbortController.signal, turnAbortController.signal])
+              : ttsAbortController.signal;
             try {
               const ttsPromise = activeVoiceModel.startsWith("sarvam-")
-                ? sarvamTtsService.generateSarvamSpeech(thinkingResult.reply, activeVoiceModel.replace("sarvam-", ""))
-                : deepgramTts.generateSpeech(thinkingResult.reply.slice(0, 1000), activeVoiceModel);
+                ? sarvamTtsService.generateSarvamSpeech(thinkingResult.reply, activeVoiceModel.replace("sarvam-", ""), "hi-IN", { signal: ttsSignal })
+                : deepgramTts.generateSpeech(thinkingResult.reply.slice(0, 1000), activeVoiceModel, { signal: ttsSignal });
 
-              const ttsTimeout = new Promise((_, reject) => setTimeout(() => reject(new Error("TTS timeout")), 7000));
+              const ttsTimeout = new Promise((_, reject) => setTimeout(() => {
+                ttsAbortController.abort();
+                reject(new Error("TTS timeout"));
+              }, 12000));
               audioPayload = await Promise.race([ttsPromise, ttsTimeout]);
-            } catch (_) {}
+            } catch (ttsErr) {
+              ttsAbortController.abort();
+              console.warn("⚠️ [WS VOICE TTS] Synthesis failed/timed out:", ttsErr?.message || ttsErr);
+            }
 
             if (ws.readyState === WebSocket.OPEN) {
               const donePayload = {

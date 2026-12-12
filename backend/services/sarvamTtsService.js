@@ -77,7 +77,8 @@ export function isHindiOrHinglish(text) {
  * @param {string} [languageCode] - Language code (default 'hi-IN')
  * @returns {Promise<{audioBase64: string, format: string, model: string, latencyMs: number} | null>}
  */
-export async function generateSarvamSpeech(text, speakerName = DEFAULT_SARVAM_SPEAKER, languageCode = "hi-IN") {
+export async function generateSarvamSpeech(text, speakerName = DEFAULT_SARVAM_SPEAKER, languageCode = "hi-IN", { signal } = {}) {
+  if (signal?.aborted) return null;
   const clean = cleanSpokenText(text);
   if (!clean) return null;
 
@@ -89,6 +90,7 @@ export async function generateSarvamSpeech(text, speakerName = DEFAULT_SARVAM_SP
   try {
     const response = await fetch(SARVAM_TTS_URL, {
       method: "POST",
+      signal,
       headers: {
         "Content-Type": "application/json",
         "api-subscription-key": SARVAM_API_KEY,

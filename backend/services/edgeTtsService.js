@@ -55,27 +55,36 @@ function cleanSpokenText(text) {
  * @param {string} [voiceName] - Voice name, defaults to 'hi-IN-MadhurNeural'
  * @returns {Promise<{audioBase64: string, format: string, voice: string, latencyMs: number} | null>}
  */
-export async function generateEdgeSpeech(text, voiceName = DEFAULT_HINDI_VOICE) {
+export async function generateEdgeSpeech(text, voiceName = DEFAULT_HINDI_VOICE, { signal } = {}) {
+  if (signal?.aborted) return null;
   const clean = cleanSpokenText(text);
   if (!clean) return null;
 
   const t0 = Date.now();
   const targetVoice = EDGE_VOICES[voiceName] ? voiceName : DEFAULT_HINDI_VOICE;
 
+  let tts = null;
+  const onAbort = () => {
+    try { tts?.close(); } catch (_) {}
+  };
+  signal?.addEventListener?.("abort", onAbort, { once: true });
+
   try {
-    const tts = new MsEdgeTTS();
+    tts = new MsEdgeTTS();
     await tts.setMetadata(targetVoice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+    if (signal?.aborted) return null;
 
     const { audioStream } = tts.toStream(clean);
     const chunks = [];
 
     for await (const chunk of audioStream) {
+      if (signal?.aborted) return null;
       chunks.push(chunk);
     }
 
     tts.close();
 
-    if (chunks.length === 0) return null;
+    if (signal?.aborted || chunks.length === 0) return null;
 
     const buffer = Buffer.concat(chunks);
     const latencyMs = Date.now() - t0;

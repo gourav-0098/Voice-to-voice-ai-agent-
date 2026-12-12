@@ -70,7 +70,38 @@ import { generateEdgeSpeech, isHindiOrHinglish as isHindiOrHinglishEdge } from "
  * @param {string} [voiceModel] - Voice model name (e.g., sarvam-aditya, hi-IN-MadhurNeural, flux-alexis-en)
  * @returns {Promise<{audioBase64: string, format: string, model: string, modelUuid: string} | null>}
  */
-export async function generateSpeech(text, voiceModel = MODEL_NAME) {
+const DEEPGRAM_BREAKER_WINDOW_MS = 30_000;
+const DEEPGRAM_BREAKER_COOLDOWN_MS = 60_000;
+const DEEPGRAM_BREAKER_THRESHOLD = 2;
+let deepgramFailureTimestamps = [];
+let deepgramOpenUntil = 0;
+
+export function resetDeepgramTtsCircuitBreaker() {
+  deepgramFailureTimestamps = [];
+  deepgramOpenUntil = 0;
+}
+
+export function getDeepgramTtsCircuitState() {
+  const now = Date.now();
+  return {
+    open: now < deepgramOpenUntil,
+    cooldownRemainingMs: Math.max(0, deepgramOpenUntil - now),
+    recentFailures: deepgramFailureTimestamps.filter((ts) => now - ts < DEEPGRAM_BREAKER_WINDOW_MS).length,
+  };
+}
+
+function recordDeepgramFailure(reason) {
+  const now = Date.now();
+  deepgramFailureTimestamps = deepgramFailureTimestamps.filter((ts) => now - ts < DEEPGRAM_BREAKER_WINDOW_MS);
+  deepgramFailureTimestamps.push(now);
+  if (deepgramFailureTimestamps.length >= DEEPGRAM_BREAKER_THRESHOLD) {
+    deepgramOpenUntil = now + DEEPGRAM_BREAKER_COOLDOWN_MS;
+    console.warn(`⚡ [TTS BREAKER TRIP] provider=deepgram failures=${deepgramFailureTimestamps.length} cooldown=${DEEPGRAM_BREAKER_COOLDOWN_MS}ms reason=${reason}`);
+  }
+}
+
+export async function generateSpeech(text, voiceModel = MODEL_NAME, { signal } = {}) {
+  if (signal?.aborted) return null;
   if (!text || typeof text !== "string" || !text.trim()) {
     return null;
   }
@@ -98,7 +129,7 @@ export async function generateSpeech(text, voiceModel = MODEL_NAME) {
     const rawSpeaker = targetModel.replace(/^sarvam-/, "").toLowerCase();
     const speaker = ["aditya", "shubh", "priya", "ritu", "ashutosh"].includes(rawSpeaker) ? rawSpeaker : "aditya";
     console.log(`🎙️ [TTS ROUTER] Routing to user-selected Sarvam AI Bulbul voice '${speaker}' for: "${text.slice(0, 40)}..."`);
-    const sarvamAudio = await generateSarvamSpeech(text, speaker, "hi-IN");
+    const sarvamAudio = await generateSarvamSpeech(text, speaker, "hi-IN", { signal });
     if (sarvamAudio && sarvamAudio.audioBase64) {
       return {
         audioBase64: sarvamAudio.audioBase64,
@@ -141,8 +172,18 @@ export async function generateSpeech(text, voiceModel = MODEL_NAME) {
 
   const endpointVersion = targetModel.startsWith("aura-") ? "v1" : "v2";
 
+  const fallbackVoice = isHindiOrHinglishSarvam(cleanText) ? "hi-IN-SwaraNeural" : "en-IN-NeerjaNeural";
+
+  if (Date.now() < deepgramOpenUntil) {
+    console.warn(`⚡ [TTS BREAKER OPEN] Skipping Deepgram; using Edge-TTS (${fallbackVoice})`);
+    return await generateEdgeSpeech(text, fallbackVoice, { signal });
+  }
+
   try {
     const url = `https://api.deepgram.com/${endpointVersion}/speak?model=${encodeURIComponent(targetModel)}&encoding=linear16&sample_rate=24000`;
+    const dgTimeoutMs = Number(process.env.DEEPGRAM_TTS_TIMEOUT_MS || 3800);
+    const timeoutSig = AbortSignal.timeout(dgTimeoutMs);
+    const combinedSignal = signal ? AbortSignal.any([timeoutSig, signal]) : timeoutSig;
 
     const response = await fetch(url, {
       method: "POST",
@@ -151,15 +192,19 @@ export async function generateSpeech(text, voiceModel = MODEL_NAME) {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ text: cleanText }),
-      signal: AbortSignal.timeout(8000),
+      signal: combinedSignal,
     });
 
     if (!response.ok) {
       const errText = await response.text();
       console.warn(`⚠️ Deepgram TTS error (${response.status}):`, errText);
-      return null;
+      recordDeepgramFailure(`http_${response.status}`);
+      if (signal?.aborted) return null;
+      console.warn(`⚠️ [TTS FALLBACK] Deepgram HTTP error; falling back to Edge-TTS (${fallbackVoice})`);
+      return await generateEdgeSpeech(text, fallbackVoice, { signal });
     }
 
+    deepgramFailureTimestamps = [];
     const arrayBuffer = await response.arrayBuffer();
     const audioBase64 = Buffer.from(arrayBuffer).toString("base64");
 
@@ -173,10 +218,16 @@ export async function generateSpeech(text, voiceModel = MODEL_NAME) {
       model: dgModelName,
       modelUuid: dgModelUuid,
       requestId: dgRequestId,
+      ttsSource: "deepgram",
     };
   } catch (error) {
+    if (signal?.aborted) {
+      return null;
+    }
     console.error("Deepgram TTS network failure:", error.message || error);
-    return null;
+    recordDeepgramFailure(error?.name || "network_error");
+    console.warn(`⚠️ [TTS FALLBACK] Deepgram network/timeout failure; falling back to Edge-TTS (${fallbackVoice})`);
+    return await generateEdgeSpeech(text, fallbackVoice, { signal });
   }
 }
 
