@@ -26,6 +26,21 @@ import {
   isResearchMode,
 } from "./modeContract.js";
 
+export function extractSpokenSummary(text, maxSentences = 3, maxChars = 420) {
+  const clean = streamingVoiceService.cleanForVoice(String(text || "")).replace(/\s*\[\d+\]/g, "");
+  if (!clean) return "";
+  // Split on sentence-ending punctuation followed by whitespace, avoiding decimal numbers (e.g. 7.90%)
+  const sentences = clean.split(/(?<!\d)(?<=[.!?।])\s+/).filter(Boolean);
+  if (sentences.length === 0) return clean.slice(0, maxChars);
+  let out = "";
+  for (let i = 0; i < Math.min(sentences.length, maxSentences); i++) {
+    const candidate = out ? `${out} ${sentences[i]}` : sentences[i];
+    if (candidate.length > maxChars && out) break;
+    out = candidate;
+  }
+  return out.slice(0, maxChars).trim();
+}
+
 const wsTtsMetrics = { total: 0, deepgram: 0, edge: 0, none: 0 };
 
 function recordWsTtsProvider(ttsSource) {
@@ -309,28 +324,49 @@ export function setupVoiceWebSocket(httpServer) {
               activeVoiceModel = ws._preferredVoiceModel;
             }
 
+            const spokenSummary = extractSpokenSummary(thinkingResult.reply, 3, 420);
+            const summarySentences = spokenSummary
+              ? spokenSummary.split(/(?<!\d)(?<=[.!?।])\s+/).filter(Boolean)
+              : [];
             const ttsAbortController = new AbortController();
             const ttsSignal = turnAbortController
               ? AbortSignal.any([ttsAbortController.signal, turnAbortController.signal])
               : ttsAbortController.signal;
+            let streamedChunkCount = 0;
+            let chunkTtsSource = "none";
             try {
-              const ttsPromise = activeVoiceModel.startsWith("sarvam-")
-                ? sarvamTtsService.generateSarvamSpeech(thinkingResult.reply, activeVoiceModel.replace("sarvam-", ""), "hi-IN", { signal: ttsSignal })
-                : deepgramTts.generateSpeech(thinkingResult.reply.slice(0, 1000), activeVoiceModel, { signal: ttsSignal });
-
-              const ttsTimeout = new Promise((_, reject) => setTimeout(() => {
-                ttsAbortController.abort();
-                reject(new Error("TTS timeout"));
-              }, 12000));
-              audioPayload = await Promise.race([ttsPromise, ttsTimeout]);
+              const ttsTimeoutTimer = setTimeout(() => ttsAbortController.abort(), 12000);
+              try {
+                const sentencePromises = summarySentences.map((sentence) =>
+                  activeVoiceModel.startsWith("sarvam-")
+                    ? sarvamTtsService.generateSarvamSpeech(sentence, activeVoiceModel.replace("sarvam-", ""), "hi-IN", { signal: ttsSignal })
+                    : deepgramTts.generateSpeech(sentence, activeVoiceModel, { signal: ttsSignal })
+                );
+                const results = await Promise.all(sentencePromises);
+                for (let idx = 0; idx < results.length; idx++) {
+                  const chunkAudio = results[idx];
+                  if (chunkAudio?.audioBase64 && ws.readyState === WebSocket.OPEN && !ttsSignal.aborted) {
+                    chunkTtsSource = chunkAudio.ttsSource || (chunkAudio.format === "audio/wav" ? "deepgram" : "edge");
+                    streamedChunkCount++;
+                    ws.send(JSON.stringify({
+                      type: "audio_chunk",
+                      index: idx,
+                      audio: chunkAudio.audioBase64,
+                      format: chunkAudio.format || "audio/wav",
+                      text: summarySentences[idx],
+                      ttsSource: chunkTtsSource,
+                    }));
+                  }
+                }
+              } finally {
+                clearTimeout(ttsTimeoutTimer);
+              }
             } catch (ttsErr) {
               ttsAbortController.abort();
               console.warn("⚠️ [WS VOICE TTS] Synthesis failed/timed out:", ttsErr?.message || ttsErr);
             }
 
-            const resolvedTtsSource = audioPayload?.audioBase64
-              ? (audioPayload.ttsSource || (audioPayload.format === "audio/wav" ? "deepgram" : "edge"))
-              : "none";
+            const resolvedTtsSource = streamedChunkCount > 0 ? chunkTtsSource : "none";
             recordWsTtsProvider(resolvedTtsSource);
 
             if (ws.readyState === WebSocket.OPEN) {
@@ -338,9 +374,10 @@ export function setupVoiceWebSocket(httpServer) {
                 type: "turn_complete",
                 fullText: thinkingResult.reply,
                 reply: thinkingResult.reply,
+                spokenSummary,
                 thinkingSteps: thinkingResult.thinkingSteps,
-                audio: audioPayload?.audioBase64 || null,
-                audioFormat: audioPayload?.format || "audio/mp3",
+                audio: null,
+                audioFormat: "audio/wav",
                 ttsSource: resolvedTtsSource,
                 citations: thinkingResult.citations,
                 firstAudioTimeMs: thinkingResult.totalDurationMs,

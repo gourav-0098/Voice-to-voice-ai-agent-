@@ -2053,7 +2053,7 @@ export default function VoicePage() {
                 wsTurnHasAudioRef.current = true;
                 audioQueueRef.current.enqueue(msg.audio, msg.audioFormat || "audio/mp3", completeText, 0);
               } else if (!msg.audio && !wsTurnHasAudioRef.current && completeText) {
-                speakAiResponse(completeText);
+                speakAiResponse(msg.spokenSummary || completeText);
               }
             }
             wsTurnHasAudioRef.current = false;
