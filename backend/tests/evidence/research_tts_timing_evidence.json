@@ -1,0 +1,41 @@
+{
+  "measuredAt": "2026-12-13T17:48:46.482Z",
+  "note": "Backend provider synthesis only; browser playback start requires physical browser.",
+  "shortQuery": {
+    "chars": 36,
+    "provider": "none",
+    "encoding": "linear16",
+    "sampleRateHz": 24000,
+    "format": null,
+    "byteCount": 0,
+    "providerResponseMs": 4722
+  },
+  "sentenceLevelSummary": {
+    "sentenceCount": 3,
+    "firstServerAudioReadyMs": 7366,
+    "totalSummarySynthesisMs": 9679,
+    "chunks": [
+      {
+        "index": 0,
+        "provider": "none",
+        "ms": 4653,
+        "bytes": 0,
+        "format": null
+      },
+      {
+        "index": 1,
+        "provider": "deepgram",
+        "ms": 2713,
+        "bytes": 115244,
+        "format": "audio/wav"
+      },
+      {
+        "index": 2,
+        "provider": "deepgram",
+        "ms": 2313,
+        "bytes": 153644,
+        "format": "audio/wav"
+      }
+    ]
+  }
+}

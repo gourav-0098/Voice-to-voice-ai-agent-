@@ -1,0 +1,23 @@
+{
+  "mocked": true,
+  "generatedAt": "2026-12-13T17:48:42.597Z",
+  "scenarios": [
+    {
+      "scenario": "1_deepgram_succeeds",
+      "mocked": true,
+      "ttsSource": "deepgram",
+      "format": "audio/wav"
+    },
+    {
+      "scenario": "3_sarvam_succeeds",
+      "mocked": true,
+      "ttsSource": "sarvam",
+      "format": "audio/mp3"
+    },
+    {
+      "scenario": "5_all_providers_fail",
+      "mocked": true,
+      "ttsSource": "none"
+    }
+  ]
+}

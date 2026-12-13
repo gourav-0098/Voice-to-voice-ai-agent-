@@ -339,9 +339,7 @@ export function setupVoiceWebSocket(httpServer) {
               const ttsTimeoutTimer = setTimeout(() => ttsAbortController.abort(), 12000);
               try {
                 const sentencePromises = summarySentences.map((sentence) =>
-                  activeVoiceModel.startsWith("sarvam-")
-                    ? sarvamTtsService.generateSarvamSpeech(sentence, activeVoiceModel.replace("sarvam-", ""), "hi-IN", { signal: ttsSignal })
-                    : deepgramTts.generateSpeech(sentence, activeVoiceModel, { signal: ttsSignal })
+                  deepgramTts.generateSpeech(sentence, activeVoiceModel, { signal: ttsSignal })
                 );
                 const results = await Promise.all(sentencePromises);
                 for (let idx = 0; idx < results.length; idx++) {

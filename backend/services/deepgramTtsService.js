@@ -141,13 +141,14 @@ export async function generateSpeech(text, voiceModel = MODEL_NAME, { signal } =
     }
     console.warn(`⚠️ [TTS ROUTER] Sarvam '${speaker}' failed, using gender-matched Edge-TTS fallback...`);
     const fallbackEdgeVoice = ["priya", "ritu"].includes(speaker) ? "hi-IN-SwaraNeural" : "hi-IN-MadhurNeural";
-    const edgeAudio = await generateEdgeSpeech(text, fallbackEdgeVoice);
+    const edgeAudio = await generateEdgeSpeech(text, fallbackEdgeVoice, { signal });
     if (edgeAudio && edgeAudio.audioBase64) {
       return {
         audioBase64: edgeAudio.audioBase64,
         format: edgeAudio.format || "audio/mp3",
         model: fallbackEdgeVoice,
         modelUuid: "edge-neural-fallback",
+        ttsSource: "edge",
       };
     }
   }
@@ -155,13 +156,14 @@ export async function generateSpeech(text, voiceModel = MODEL_NAME, { signal } =
   // 2. User selected Microsoft Edge Neural voice
   if (isEdgeVoice) {
     console.log(`🎙️ [TTS ROUTER] Routing to user-selected Edge Neural voice '${targetModel}' for: "${text.slice(0, 40)}..."`);
-    const edgeAudio = await generateEdgeSpeech(text, targetModel);
+    const edgeAudio = await generateEdgeSpeech(text, targetModel, { signal });
     if (edgeAudio && edgeAudio.audioBase64) {
       return {
         audioBase64: edgeAudio.audioBase64,
         format: edgeAudio.format || "audio/mp3",
         model: targetModel,
         modelUuid: "edge-neural-hi",
+        ttsSource: "edge",
       };
     }
   }
