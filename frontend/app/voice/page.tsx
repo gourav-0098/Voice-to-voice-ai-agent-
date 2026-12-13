@@ -12,6 +12,7 @@ import DebateArenaModal from "./components/DebateArenaModal";
 import SettingsPanel from "./components/SettingsPanel";
 import { exportConversationTranscript, exportAudioFile } from "./utils/exportUtils";
 import { AudioStreamQueue } from "./utils/audioStreamQueue";
+import { createVoiceLatencyLogger } from "./utils/voiceLatencyLogger";
 import { FactCheckHUD, FactCheckData } from "./components/FactCheckHUD";
 import { ThinkingLiveStepper, ThinkingAccordion, ThinkingStep } from "./components/ThinkingHUD";
 import { VoiceOrb } from "../components/voice/VoiceOrb";
@@ -444,6 +445,7 @@ export default function VoicePage() {
 
   // Streaming Voice & Audio Queue Refs
   const audioQueueRef = useRef<AudioStreamQueue>(new AudioStreamQueue());
+  const latencyLoggerRef = useRef(createVoiceLatencyLogger());
   const activeAbortControllerRef = useRef<AbortController | null>(null);
   const voiceWsRef = useRef<WebSocket | null>(null);
   const [lastTtfa, setLastTtfa] = useState<number | null>(null);
@@ -654,6 +656,7 @@ export default function VoicePage() {
       setIsAiSpeaking(true);
       setPipelineState("speaking");
       stopListeningRef.current(false);
+      latencyLoggerRef.current.markFirstAudio();
     };
     queue.onStopSpeaking = () => {
       setIsAiSpeaking(false);
@@ -972,6 +975,7 @@ export default function VoicePage() {
 
   // Text-To-Speech Interruption
   const stopAiSpeaking = useCallback(() => {
+    latencyLoggerRef.current.markInterruptStart();
     geminiLive.interrupt();
     if (activeAbortControllerRef.current) {
       try {
@@ -991,6 +995,7 @@ export default function VoicePage() {
       window.speechSynthesis.cancel();
     }
     setIsAiSpeaking(false);
+    latencyLoggerRef.current.markSilence();
   }, []);
 
   // Push-To-Talk (Hold Spacebar to speak) & Global Keyboard Shortcuts
@@ -1164,6 +1169,7 @@ export default function VoicePage() {
 
       utterance.onstart = () => {
         setIsAiSpeaking(true);
+        latencyLoggerRef.current.markFirstAudio("browser_speech_synthesis");
       };
 
       utterance.onend = () => {
@@ -1225,6 +1231,8 @@ export default function VoicePage() {
     // 1. Halt any previous speech & stop listening
     stopAiSpeaking();
     audioQueueRef.current.reset(0);
+    wsTurnCompletedRef.current = false;
+    latencyLoggerRef.current.startTurn(isPersonaModeRef.current ? "PERSONA" : "RESEARCH");
 
     const controller = new AbortController();
     activeAbortControllerRef.current = controller;
