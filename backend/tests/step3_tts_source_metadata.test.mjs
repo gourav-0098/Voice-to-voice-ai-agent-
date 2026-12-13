@@ -4,11 +4,13 @@ import fs from "node:fs";
 import path from "node:path";
 import sarvamTtsService from "../services/sarvamTtsService.js";
 
-test("Step 3: voiceWebSocketService emits ttsSource on turn_complete and done without exposing text or keys", () => {
+test("Step 3: voiceWebSocketService and Vercel SSE (/api/voice/stream) emit ttsSource on audio/turn_complete/done without exposing text or keys", () => {
   const src = fs.readFileSync(path.resolve("backend/services/voiceWebSocketService.js"), "utf8");
+  const sseSrc = fs.readFileSync(path.resolve("backend/routes/voice.js"), "utf8");
   assert.ok(src.includes("ttsSource: resolvedTtsSource"), "Thinking loop turn_complete/done must include ttsSource");
   assert.ok(src.includes("ttsSource: streamTtsSource"), "Streaming turn_complete/done must include ttsSource");
   assert.ok(src.includes("recordWsTtsProvider("), "Must log per-turn provider and fallback rate");
+  assert.ok(sseSrc.includes('ttsSource: result.ttsSource || "none"'), "Vercel SSE done event must include ttsSource");
 });
 
 test("Step 3: edgeTtsService, deepgramTtsService, and sarvamTtsService tag exact ttsSource", async () => {

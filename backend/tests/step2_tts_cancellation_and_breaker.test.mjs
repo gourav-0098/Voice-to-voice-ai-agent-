@@ -5,6 +5,7 @@ import deepgramTts, {
   getDeepgramTtsCircuitState,
 } from "../services/deepgramTtsService.js";
 import sarvamTtsService from "../services/sarvamTtsService.js";
+import { generateEdgeSpeech } from "../services/edgeTtsService.js";
 
 test("[MOCKED] Deepgram healthy returns audio/wav and resets breaker", async () => {
   resetDeepgramTtsCircuitBreaker();
@@ -93,12 +94,14 @@ test("[MOCKED] Deepgram forced timeout (50ms) and forced 503 error trip 2-failur
   }
 });
 
-test("[MOCKED] Caller AbortSignal (barge-in) cancels Deepgram and Sarvam immediately", async () => {
+test("[MOCKED] Caller AbortSignal (barge-in) cancels Deepgram, Sarvam, and Edge-TTS immediately", async () => {
   resetDeepgramTtsCircuitBreaker();
   const ac = new AbortController();
   ac.abort();
   const dgRes = await deepgramTts.generateSpeech("Should cancel", "flux-alexis-en", { signal: ac.signal });
   const sarvamRes = await sarvamTtsService.generateSarvamSpeech("Should cancel", "aditya", "hi-IN", { signal: ac.signal });
+  const edgeRes = await generateEdgeSpeech("Should cancel", "en-IN-NeerjaNeural", { signal: ac.signal });
   assert.equal(dgRes, null);
   assert.equal(sarvamRes, null);
+  assert.equal(edgeRes, null);
 });

@@ -713,6 +713,7 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
           text: chunk.text,
           audio: chunk.audio,
           format: chunk.format,
+          ttsSource: chunk.ttsSource || (chunk.format === "audio/wav" ? "deepgram" : "edge"),
           latencyMs: chunk.latencyMs,
           totalElapsedMs: chunk.totalElapsedMs,
         });
@@ -721,6 +722,7 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
 
     sendEvent("done", {
       reply: result.fullText,
+      ttsSource: result.ttsSource || "none",
       firstAudioTimeMs: result.firstAudioTimeMs,
       totalLatencyMs: result.totalLatencyMs,
       sentenceCount: result.sentenceCount,
