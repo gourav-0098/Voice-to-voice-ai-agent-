@@ -146,8 +146,13 @@ export function useVoiceWebSocket({
               if (msg.audio && !wsTurnHasAudioRef.current) {
                 wsTurnHasAudioRef.current = true;
                 audioQueueRef.current.enqueue(msg.audio, msg.audioFormat || "audio/mp3", completeText, 0);
-              } else if (!msg.audio && !wsTurnHasAudioRef.current && completeText) {
-                speakAiResponse(msg.spokenSummary || completeText);
+              } else if (
+                !msg.audio &&
+                !wsTurnHasAudioRef.current &&
+                typeof msg.spokenSummary === "string" &&
+                msg.spokenSummary.trim()
+              ) {
+                speakAiResponse(msg.spokenSummary.trim());
               }
             }
             wsTurnHasAudioRef.current = false;

@@ -27,18 +27,24 @@ import {
 } from "./modeContract.js";
 
 export function extractSpokenSummary(text, maxSentences = 3, maxChars = 420) {
-  const clean = streamingVoiceService.cleanForVoice(String(text || "")).replace(/\s*\[\d+\]/g, "");
-  if (!clean) return "";
+  const withoutCodeOrTables = String(text || "")
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/^\|.*\|$/gm, " ")
+    .replace(/^#{1,6}\s+.*$/gm, " ")
+    .replace(/https?:\/\/\S+/g, " ");
+  const clean = streamingVoiceService.cleanForVoice(withoutCodeOrTables).replace(/\s*\[\d+\]/g, "").trim();
+  if (!clean) return null;
   // Split on sentence-ending punctuation followed by whitespace, avoiding decimal numbers (e.g. 7.90%)
-  const sentences = clean.split(/(?<!\d)(?<=[.!?।])\s+/).filter(Boolean);
-  if (sentences.length === 0) return clean.slice(0, maxChars);
+  const sentences = clean.split(/(?<!\d)(?<=[.!?।])\s+/).map((s) => s.trim()).filter((s) => s.length >= 8);
+  if (sentences.length === 0) return null;
   let out = "";
   for (let i = 0; i < Math.min(sentences.length, maxSentences); i++) {
     const candidate = out ? `${out} ${sentences[i]}` : sentences[i];
     if (candidate.length > maxChars && out) break;
     out = candidate;
   }
-  return out.slice(0, maxChars).trim();
+  const finalSummary = out.slice(0, maxChars).trim();
+  return finalSummary || null;
 }
 
 const wsTtsMetrics = { total: 0, deepgram: 0, edge: 0, sarvam: 0, none: 0 };
@@ -567,6 +573,7 @@ export function setupVoiceWebSocket(httpServer) {
               type: "turn_complete",
               fullText: streamResult.fullText,
               reply: streamResult.fullText,
+              spokenSummary: extractSpokenSummary(streamResult.fullText, 3, 420),
               ttsSource: streamTtsSource,
               firstAudioTimeMs: streamResult.firstAudioTimeMs,
               totalLatencyMs: streamResult.totalLatencyMs,

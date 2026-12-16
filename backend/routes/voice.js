@@ -18,6 +18,7 @@ import guestQuotaService from "../services/guestQuotaService.js";
 import factCheckService from "../services/factCheckService.js";
 import sarvamTtsService from "../services/sarvamTtsService.js";
 import { generateEdgeSpeech } from "../services/edgeTtsService.js";
+import { extractSpokenSummary } from "../services/voiceWebSocketService.js";
 import { runThinkingLoop } from "../services/thinkingEngineService.js";
 import { classifyResearchIntent, RESEARCH_INTENTS } from "../services/research/researchIntentClassifier.js";
 import { toolRouter } from "../tools/toolRouter.js";
@@ -722,6 +723,7 @@ router.post("/stream", voiceLimiter, optionalVerifyToken, async (req, res) => {
 
     sendEvent("done", {
       reply: result.fullText,
+      spokenSummary: extractSpokenSummary(result.fullText, 3, 420),
       ttsSource: result.ttsSource || "none",
       firstAudioTimeMs: result.firstAudioTimeMs,
       totalLatencyMs: result.totalLatencyMs,
