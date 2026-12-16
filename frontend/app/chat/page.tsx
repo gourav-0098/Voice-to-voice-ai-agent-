@@ -4,7 +4,8 @@ import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useTheme } from "next-themes";
 import { API_BASE } from "../config";
-import { VoiceAuraHeader } from "../components/VoiceAuraHeader";
+import { AppShell } from "../components/AppShell";
+import { ChatComposer } from "../components/chat/ChatComposer";
 import "../styles/voice-aura.css";
 
 interface ChatMessage {
@@ -314,211 +315,160 @@ export default function ChatPage() {
     }
   };
 
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const handleCopyMessage = async (id: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 1800);
+    } catch {
+      // Clipboard unavailable
+    }
+  };
+
+  const handleStopGeneration = () => {
+    abortControllerRef.current?.abort();
+    setIsAiLoading(false);
+  };
+
+  const isEmptyState = messages.length === 0 || (messages.length === 1 && messages[0]?.id === "welcome");
+
   return (
-    <main
-      data-theme={isDark ? "dark" : "light"}
-      className="va-shell va-backdrop-dots flex flex-col h-screen w-full transition-colors duration-200 overflow-hidden bg-[var(--va-canvas)] text-[var(--va-ink)]"
-    >
-      <VoiceAuraHeader
-        activeRoute="chat"
-        rightSlot={
-          <button
-            type="button"
-            onClick={handleNewChat}
-            className="va-btn-primary px-3 py-1.5 text-xs cursor-pointer"
-          >
-            + New Chat
-          </button>
-        }
-      />
-      <div className="flex flex-1 min-h-0 w-full overflow-hidden">
-      {/* =========================================================
-          LEFT SIDEBAR
-          ========================================================= */}
-      <aside
-        className={`hidden md:flex w-72 flex-col justify-between border-r p-4 transition-colors ${
-          isDark
-            ? "border-white/10 bg-[#0d0f14]"
-            : "border-slate-200 bg-white shadow-xs"
-        }`}
-      >
-        <div>
-          {/* Brand Header */}
-          <div className="flex items-center justify-between mb-4 px-2">
-            <span className="va-serif text-base font-semibold text-[var(--va-ink)]">Conversations</span>
-          </div>
-
-          {/* New Chat Button */}
-          <button
-            type="button"
-            onClick={handleNewChat}
-            className={`w-full rounded-2xl border py-3 px-4 text-left text-sm font-semibold flex items-center justify-between transition cursor-pointer active:scale-98 shadow-xs ${
-              isDark
-                ? "border-white/10 bg-white/5 hover:bg-white/10 text-white"
-                : "border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800"
-            }`}
-          >
-            <span className="flex items-center gap-2">
-              <span className="text-base">✨</span>
-              <span>New Chat</span>
-            </span>
-            <span className="text-xs opacity-50">+</span>
-          </button>
-
-          {/* Navigation Links */}
-          <div className="mt-5 space-y-1">
-            <Link
-              href="/voice"
-              className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
-                isDark
-                  ? "text-zinc-400 hover:bg-white/5 hover:text-white"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+    <AppShell
+      activeRoute="chat"
+      title={operatingMode === "SEARCH" ? "Research Chat" : "Chatly Chat"}
+      subtitle={
+        operatingMode === "SEARCH"
+          ? "Web-grounded synthesis with verifiable citations"
+          : "Conversational AI workspace"
+      }
+      onNewConversation={handleNewChat}
+      newConversationLabel="New chat"
+      userInfo={currentUser}
+      dataMode={operatingMode === "SEARCH" ? "research" : "persona"}
+      headerActions={
+        <div className="flex items-center gap-2">
+          <div className="hidden sm:flex items-center rounded-full border border-[var(--va-border)] bg-[var(--va-surface-muted)] p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setOperatingMode("FAST")}
+              className={`rounded-full px-3 py-1 font-medium transition cursor-pointer ${
+                operatingMode === "FAST"
+                  ? "bg-[var(--va-surface)] text-[var(--va-ink)] shadow-2xs"
+                  : "text-[var(--va-ink-muted)] hover:text-[var(--va-ink)]"
               }`}
             >
-              <span>🎙️</span>
-              <span>Voice Studio & Debate Arena</span>
-            </Link>
-            <Link
-              href="/dashboard"
-              className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
-                isDark
-                  ? "text-zinc-400 hover:bg-white/5 hover:text-white"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              Conversational
+            </button>
+            <button
+              type="button"
+              onClick={() => setOperatingMode("SEARCH")}
+              className={`rounded-full px-3 py-1 font-medium transition cursor-pointer ${
+                operatingMode === "SEARCH"
+                  ? "bg-[var(--va-surface)] text-[var(--va-accent)] shadow-2xs"
+                  : "text-[var(--va-ink-muted)] hover:text-[var(--va-ink)]"
               }`}
             >
-              <span>📊</span>
-              <span>User Dashboard & Quota</span>
-            </Link>
-          </div>
-
-          {/* Quick Conversation Starters */}
-          <div className="mt-6">
-            <p className="px-2 mb-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-              Suggested Topics
-            </p>
-            <div className="space-y-1">
-              {[
-                "Synthesize meeting notes into 5 bullets",
-                "Compare India's GDP growth with China",
-                "Explain Article 370 legal history",
-                "Generate creative brand taglines",
-              ].map((topic, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  onClick={() => {
-                    setInputMessage(topic);
-                  }}
-                  className={`w-full truncate text-left rounded-xl px-3 py-2 text-xs transition cursor-pointer ${
-                    isDark
-                      ? "text-zinc-400 hover:bg-white/5 hover:text-white"
-                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                  }`}
-                >
-                  💬 {topic}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* User Card at bottom of sidebar */}
-        <div
-          className={`rounded-2xl border p-3 flex items-center justify-between text-xs ${
-            isDark ? "border-white/10 bg-white/[0.02]" : "border-slate-200 bg-slate-50"
-          }`}
-        >
-          <div className="truncate">
-            <p className="font-semibold truncate">{currentUser?.name || "Guest User"}</p>
-            <p className="text-[11px] text-zinc-400 truncate">{currentUser?.email || "Free Tier"}</p>
+              Research
+            </button>
           </div>
           <Link
-            href="/login"
-            className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
+            href="/voice"
+            className="va-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium"
           >
-            {currentUser ? "Switch" : "Sign In"}
+            <span>Voice Studio</span>
           </Link>
         </div>
-      </aside>
-
-      {/* =========================================================
-          MAIN CHAT AREA
-          ========================================================= */}
-      <section className="flex flex-1 flex-col h-full relative overflow-hidden">
-        {/* Header Bar */}
-        <header
-          className={`flex h-16 items-center justify-between border-b px-5 transition-colors shrink-0 ${
-            isDark ? "border-white/10 bg-[#09090d]/80" : "border-slate-200 bg-white/80"
-          } backdrop-blur-md z-10`}
-        >
-          <div className="flex items-center gap-3">
-            <Link
-              href="/"
-              className="md:hidden flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500 text-white font-bold text-sm"
-            >
-              🎙️
-            </Link>
-            <div>
-              <h1 className="font-bold text-sm sm:text-base flex items-center gap-2">
-                <span>Chatly Chat</span>
-                <span className="text-[10px] px-2 py-0.5 rounded-full font-mono font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                  {operatingMode === "SEARCH" ? "Deep Search" : "Fast AI"}
-                </span>
-              </h1>
-              <p className="text-[11px] text-zinc-400">
-                Text conversations with live streaming & verifiable fact checking
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {/* Mode Toggle Button */}
-            <div className="flex items-center rounded-full border border-slate-300 dark:border-white/10 bg-slate-100 dark:bg-white/5 p-0.5 text-xs">
+      }
+      sidebarExtra={
+        <div>
+          <p className="mb-2 px-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--va-ink-muted)]">
+            Quick Starters
+          </p>
+          <div className="space-y-1">
+            {[
+              "Synthesize meeting notes into 5 bullets",
+              "Compare India's GDP growth with China",
+              "Explain Article 370 legal history",
+              "Draft a concise product launch memo",
+            ].map((topic, i) => (
               <button
+                key={i}
                 type="button"
-                onClick={() => setOperatingMode("FAST")}
-                className={`px-2.5 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
-                  operatingMode === "FAST"
-                    ? "bg-white dark:bg-zinc-800 text-amber-600 dark:text-amber-400 shadow-xs"
-                    : "text-zinc-400 hover:text-white"
-                }`}
+                onClick={() => setInputMessage(topic)}
+                className="w-full truncate rounded-lg px-2.5 py-2 text-left text-xs text-[var(--va-ink-muted)] transition hover:bg-[var(--va-surface-muted)] hover:text-[var(--va-ink)] cursor-pointer"
               >
-                ⚡ Fast
+                {topic}
               </button>
-              <button
-                type="button"
-                onClick={() => setOperatingMode("SEARCH")}
-                className={`px-2.5 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
-                  operatingMode === "SEARCH"
-                    ? "bg-white dark:bg-zinc-800 text-blue-600 dark:text-blue-400 shadow-xs"
-                    : "text-zinc-400 hover:text-white"
-                }`}
-              >
-                🔍 Search
-              </button>
-            </div>
-
-            {/* Voice Mode Link */}
-            <Link
-              href="/voice"
-              className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 px-3 py-1.5 text-xs font-semibold transition flex items-center gap-1.5 shadow-xs"
-            >
-              <span>🎙️ Voice</span>
-            </Link>
+            ))}
           </div>
-        </header>
-
-        {/* Error notification banner */}
+        </div>
+      }
+    >
+      <div className="flex h-full min-h-0 flex-col">
         {error && (
-          <div className="mx-4 mt-3 rounded-2xl bg-rose-500/10 border border-rose-500/20 p-3 text-xs text-rose-600 dark:text-rose-400 flex items-center justify-between">
-            <span>{error}</span>
-            <button onClick={() => setError(null)} className="font-bold cursor-pointer">✕</button>
+          <div className="mx-auto mt-3 w-full max-w-3xl px-4">
+            <div className="flex items-center justify-between rounded-xl border border-rose-500/25 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-600 dark:text-rose-400">
+              <span>{error}</span>
+              <button
+                type="button"
+                onClick={() => setError(null)}
+                className="ml-3 font-semibold hover:opacity-75 cursor-pointer"
+                aria-label="Dismiss error"
+              >
+                ✕
+              </button>
+            </div>
           </div>
         )}
 
         {/* Messages Stream */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
+        <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6">
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+            {isEmptyState && (
+              <div className="va-card relative overflow-hidden p-6 sm:p-8">
+                <div className="va-backdrop-dots pointer-events-none absolute inset-0 opacity-40" />
+                <div className="relative z-10 max-w-xl">
+                  <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-[var(--va-border)] bg-[var(--va-surface-muted)] px-3 py-1 text-[11px] font-medium text-[var(--va-ink-muted)]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--va-accent)]" />
+                    <span>{operatingMode === "SEARCH" ? "Research Mode" : "Conversational Mode"}</span>
+                  </div>
+                  <h2 className="va-serif text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--va-ink)]">
+                    What would you like to explore?
+                  </h2>
+                  <p className="mt-2 text-sm leading-relaxed text-[var(--va-ink-muted)]">
+                    Ask a quick question in Conversational mode, switch to Research for verified sources and citations, or open Voice Studio for live speech.
+                  </p>
+                  <div className="mt-5 flex flex-wrap gap-2">
+                    {[
+                      { label: "Compare India & China GDP", mode: "SEARCH" as const },
+                      { label: "Summarize a topic clearly", mode: "FAST" as const },
+                      { label: "Fact-check a recent claim", mode: "SEARCH" as const },
+                    ].map((item) => (
+                      <button
+                        key={item.label}
+                        type="button"
+                        onClick={() => {
+                          setOperatingMode(item.mode);
+                          setInputMessage(item.label);
+                        }}
+                        className="va-btn-secondary px-3 py-1.5 text-xs font-medium cursor-pointer"
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                    <Link
+                      href="/voice"
+                      className="va-btn-primary px-3.5 py-1.5 text-xs font-medium"
+                    >
+                      Open Voice Studio
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {messages.map((msg) => {
               const isUser = msg.sender === "user";
               return (
@@ -526,67 +476,65 @@ export default function ChatPage() {
                   key={msg.id}
                   className={`flex gap-3 sm:gap-4 ${isUser ? "justify-end" : "justify-start"}`}
                 >
-                  {/* AI Avatar */}
                   {!isUser && (
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 text-white font-bold text-xs shadow-md shadow-emerald-500/20">
+                    <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--va-border)] bg-[var(--va-surface)] text-[11px] font-semibold text-[var(--va-ink)]">
                       AI
                     </div>
                   )}
 
-                  {/* Message Bubble Container */}
-                  <div className={`max-w-[85%] sm:max-w-[80%] flex flex-col ${isUser ? "items-end" : "items-start"}`}>
+                  <div className={`flex max-w-[88%] sm:max-w-[82%] flex-col ${isUser ? "items-end" : "items-start"}`}>
                     <div
-                      className={`rounded-3xl px-4 sm:px-5 py-3.5 text-sm leading-relaxed shadow-xs transition-colors ${
+                      className={`px-4 py-3 text-sm leading-relaxed ${
                         isUser
-                          ? "bg-emerald-600 text-white rounded-br-xs"
-                          : isDark
-                          ? "bg-white/[0.04] border border-white/10 text-zinc-100 rounded-bl-xs"
-                          : "bg-white border border-slate-200 text-slate-900 rounded-bl-xs shadow-sm"
+                          ? "rounded-2xl rounded-br-xs bg-[var(--va-ink)] text-[var(--va-canvas)]"
+                          : "va-card rounded-2xl rounded-tl-xs text-[var(--va-ink)]"
                       }`}
                     >
-                      {/* Message Content */}
                       <p className="whitespace-pre-wrap">{msg.text || (isAiLoading ? "..." : "")}</p>
 
-                      {/* Fact Check badge if attached */}
                       {msg.factCheck && (
-                        <div className="mt-2.5 pt-2 border-t border-white/10 text-xs flex items-center gap-2">
-                          <span className="font-semibold text-emerald-400">
-                            🛡️ Score: {msg.factCheck.credibilityScore}%
+                        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--va-border)] pt-2.5 text-xs">
+                          <span className="font-semibold text-[var(--va-accent)]">
+                            Credibility {msg.factCheck.credibilityScore}%
                           </span>
-                          <span className="opacity-75">{msg.factCheck.verdictLabel}</span>
+                          {msg.factCheck.verdictLabel && (
+                            <span className="text-[var(--va-ink-muted)]">{msg.factCheck.verdictLabel}</span>
+                          )}
                         </div>
                       )}
                     </div>
 
-                    {/* Timestamp */}
-                    <span className="text-[10px] text-zinc-500 mt-1 px-1">
-                      {new Date(msg.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                    </span>
-                  </div>
-
-                  {/* User Avatar */}
-                  {isUser && (
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl bg-zinc-800 text-white font-bold text-xs border border-white/10">
-                      {currentUser?.name?.charAt(0) || "U"}
+                    <div className="mt-1.5 flex items-center gap-3 px-1 text-[11px] text-[var(--va-ink-muted)]">
+                      <span>
+                        {new Date(msg.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                      </span>
+                      {!isUser && msg.text && (
+                        <button
+                          type="button"
+                          onClick={() => handleCopyMessage(msg.id, msg.text)}
+                          className="font-medium hover:text-[var(--va-ink)] transition cursor-pointer"
+                        >
+                          {copiedId === msg.id ? "Copied" : "Copy"}
+                        </button>
+                      )}
                     </div>
-                  )}
+                  </div>
                 </div>
               );
             })}
 
-            {/* Streaming Indicator */}
             {isAiLoading && messages[messages.length - 1]?.sender === "user" && (
-              <div className="flex gap-3 items-center">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 text-white font-bold text-xs animate-pulse">
+              <div className="flex items-center gap-3">
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--va-border)] bg-[var(--va-surface)] text-[11px] font-semibold text-[var(--va-ink)]">
                   AI
                 </div>
-                <div
-                  className={`rounded-2xl px-4 py-3 text-xs flex items-center gap-2 ${
-                    isDark ? "bg-white/5 text-zinc-300" : "bg-slate-100 text-slate-700"
-                  }`}
-                >
-                  <span className="h-2 w-2 rounded-full bg-emerald-500 animate-ping" />
-                  <span>Chatly is thinking and preparing your response...</span>
+                <div className="va-card flex items-center gap-2.5 rounded-2xl px-4 py-2.5 text-xs text-[var(--va-ink-muted)]">
+                  <span className="h-2 w-2 rounded-full bg-[var(--va-accent)] animate-pulse" />
+                  <span>
+                    {operatingMode === "SEARCH"
+                      ? "Searching sources and synthesizing answer..."
+                      : "Thinking..."}
+                  </span>
                 </div>
               </div>
             )}
@@ -595,53 +543,24 @@ export default function ChatPage() {
           </div>
         </div>
 
-        {/* Input Bar */}
-        <div
-          className={`border-t p-3 sm:p-4 shrink-0 transition-colors ${
-            isDark ? "border-white/10 bg-[#0d0f14]/80" : "border-slate-200 bg-white/80"
-          } backdrop-blur-md`}
-        >
-          <form
-            onSubmit={handleSendMessage}
-            className={`mx-auto flex max-w-3xl items-center gap-2 rounded-2xl border p-2 shadow-xs transition ${
-              isDark
-                ? "border-white/10 bg-white/5 focus-within:border-emerald-500/50"
-                : "border-slate-300 bg-white focus-within:border-emerald-600 focus-within:ring-2 focus-within:ring-emerald-500/20"
-            }`}
-          >
-            <textarea
+        {/* Docked Voice Aura Composer */}
+        <div className="shrink-0 border-t border-[var(--va-border)] bg-[var(--va-surface)]/90 px-3 py-3 backdrop-blur-md sm:px-6 sm:py-4">
+          <div className="mx-auto max-w-3xl">
+            <ChatComposer
               value={inputMessage}
-              onChange={(e) => setInputMessage(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  handleSendMessage(e);
-                }
-              }}
-              placeholder={
-                operatingMode === "SEARCH"
-                  ? "Ask anything with deep search and verifiable facts..."
-                  : "Message Chatly AI (Press Enter to send, Shift+Enter for new line)..."
-              }
-              rows={1}
-              className="max-h-32 flex-1 resize-none bg-transparent px-3 py-2 text-sm outline-none placeholder:text-zinc-500"
+              onChange={setInputMessage}
+              onSubmit={(e) => handleSendMessage(e ?? ({ preventDefault: () => {} } as React.FormEvent))}
+              onStop={handleStopGeneration}
+              isLoading={isAiLoading}
+              operatingMode={operatingMode}
+              onModeChange={setOperatingMode}
             />
-
-            <button
-              type="submit"
-              disabled={!inputMessage.trim() || isAiLoading}
-              className="va-btn-primary cursor-pointer px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-30 shadow-xs"
-            >
-              {isAiLoading ? "..." : "Send ↑"}
-            </button>
-          </form>
-
-          <p className="mt-2 text-center text-[11px] text-zinc-500">
-            Chatly can research, synthesize, and cite verified facts. Verify critical numbers.
-          </p>
+            <p className="mt-2 text-center text-[11px] text-[var(--va-ink-muted)]">
+              Chatly can research, synthesize, and cite verified facts. Verify critical numbers.
+            </p>
+          </div>
         </div>
-      </section>
       </div>
-    </main>
+    </AppShell>
   );
 }
