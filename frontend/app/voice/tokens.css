@@ -1,0 +1,67 @@
+/* Centralized Chatly Voice Studio Design Tokens (Phase 2)
+   Aligned with /login and /signup Voice Aura studio palette.
+   Theme (light/dark) and Mode (persona/research) are strictly independent. */
+
+.voice-studio {
+  --chatly-font-sans: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --chatly-font-serif: "Source Serif 4", Georgia, serif;
+  --chatly-font-mono: "JetBrains Mono", Consolas, monospace;
+  font-family: var(--chatly-font-sans);
+}
+
+.voice-studio[data-theme="light"] {
+  --chatly-canvas: #f6f6f7;
+  --chatly-surface: #ffffff;
+  --chatly-elevated: #eef0f4;
+  --chatly-ink: #111827;
+  --chatly-muted: #475569;
+  --chatly-border: #e5e7eb;
+}
+
+.voice-studio[data-theme="dark"] {
+  --chatly-canvas: #11141c;
+  --chatly-surface: #151923;
+  --chatly-elevated: #1e2230;
+  --chatly-ink: #ffffff;
+  --chatly-muted: #94a3b8;
+  --chatly-border: #272e3f;
+}
+
+/* Mode accents (independent of theme, WCAG AA >= 4.5:1 verified) */
+.voice-studio[data-theme="light"][data-mode="persona"] {
+  --chatly-accent: #b45309;
+  --chatly-accent-soft: rgba(180, 83, 9, 0.12);
+  --chatly-on-accent: #ffffff;
+}
+
+.voice-studio[data-theme="dark"][data-mode="persona"] {
+  --chatly-accent: #f59e0b;
+  --chatly-accent-soft: rgba(245, 158, 11, 0.16);
+  --chatly-on-accent: #11141c;
+}
+
+.voice-studio[data-theme="light"][data-mode="research"] {
+  --chatly-accent: #175cd3;
+  --chatly-accent-soft: rgba(23, 92, 211, 0.12);
+  --chatly-on-accent: #ffffff;
+}
+
+.voice-studio[data-theme="dark"][data-mode="research"] {
+  --chatly-accent: #38bdf8;
+  --chatly-accent-soft: rgba(56, 189, 248, 0.16);
+  --chatly-on-accent: #11141c;
+}
+
+.voice-studio :is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--chatly-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-studio *,
+  .voice-studio .ambient-blob {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

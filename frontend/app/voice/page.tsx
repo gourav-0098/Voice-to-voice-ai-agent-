@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { API_BASE } from "../config";
 import VisualizerCanvas, { VisualizerState } from "./components/VisualizerCanvas";
-import { ThemeToggle } from "../components/ThemeToggle";
+import { ThemeModeSelect } from "./components/ThemeModeSelect";
+import "./tokens.css";
 import GroundingSourceDrawer, { GroundingDrawerData } from "./components/GroundingSourceDrawer";
 import DebateArenaModal from "./components/DebateArenaModal";
 import SettingsPanel from "./components/SettingsPanel";
@@ -1991,12 +1992,13 @@ export default function VoicePage() {
 
   return (
     <div
-      className={`voice-studio relative min-h-screen flex flex-col overflow-x-hidden transition-colors duration-300 ${
-        isDark
-          ? "bg-[#07080a] text-white selection:bg-emerald-500 selection:text-white"
-          : "bg-slate-50 text-slate-900 selection:bg-emerald-600 selection:text-white"
-      }`}
+      data-theme={isDark ? "dark" : "light"}
+      data-mode={isPersonaMode ? "persona" : "research"}
+      className="voice-studio relative min-h-screen flex flex-col overflow-x-hidden transition-colors duration-300 bg-[var(--chatly-canvas)] text-[var(--chatly-ink)]"
     >
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {`${isPersonaMode ? "Persona" : "Research"} mode · ${pipelineUi.label}: ${pipelineUi.headline}`}
+      </div>
       {/* Ambient aurora background */}
       <div aria-hidden className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
         <div className={`ambient-blob absolute -top-40 left-[8%] h-[520px] w-[520px] rounded-full blur-[140px] ${isDark ? "bg-emerald-500/12" : "bg-emerald-400/15"}`} />
@@ -2137,7 +2139,7 @@ export default function VoicePage() {
                 <span>Hotkeys</span>
               </button>
 
-              <ThemeToggle />
+              <ThemeModeSelect />
 
               <button
                 type="button"
