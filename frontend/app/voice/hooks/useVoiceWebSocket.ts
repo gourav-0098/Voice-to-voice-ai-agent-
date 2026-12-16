@@ -165,6 +165,9 @@ export function useVoiceWebSocket({
                   : m
               );
             });
+          } else if (msg.type === "quota_exceeded") {
+            setIsAiLoading(false);
+            setError(msg.message || "Usage limit reached.");
           } else if (msg.type === "error") {
             setIsAiLoading(false);
             setError(msg.message || msg.error || "An error occurred.");

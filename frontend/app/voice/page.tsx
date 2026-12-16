@@ -995,6 +995,7 @@ export default function VoicePage() {
       window.speechSynthesis.cancel();
     }
     setIsAiSpeaking(false);
+    setIsAiLoading(false);
     latencyLoggerRef.current.markSilence();
   }, []);
 
@@ -1167,12 +1168,25 @@ export default function VoicePage() {
         utterance.voice = selectedBrowserVoice;
       }
 
+      let speechWatchdog: any = null;
+      const clearSpeechWatchdog = () => {
+        if (speechWatchdog) {
+          clearTimeout(speechWatchdog);
+          speechWatchdog = null;
+        }
+      };
+
       utterance.onstart = () => {
         setIsAiSpeaking(true);
         latencyLoggerRef.current.markFirstAudio("browser_speech_synthesis");
+        clearSpeechWatchdog();
+        speechWatchdog = setTimeout(() => {
+          setIsAiSpeaking(false);
+        }, 15000);
       };
 
       utterance.onend = () => {
+        clearSpeechWatchdog();
         setIsAiSpeaking(false);
         if (handsFreeRef.current && isStartedRef.current) {
           setTimeout(() => {
@@ -1182,6 +1196,7 @@ export default function VoicePage() {
       };
 
       utterance.onerror = () => {
+        clearSpeechWatchdog();
         setIsAiSpeaking(false);
       };
 
@@ -1246,7 +1261,6 @@ export default function VoicePage() {
       timestamp: new Date(),
     };
     setMessages((prev) => [...prev, userMsg]);
-    setIsAiLoading(true);
 
     const aiMsgId = `ai-${Date.now()}`;
     activeAiMsgIdRef.current = aiMsgId;
@@ -1256,6 +1270,7 @@ export default function VoicePage() {
       geminiLive.sendTextMessage(promptText);
       return;
     }
+    setIsAiLoading(true);
     let ragSourceBadge: string | null = null;
     let currentGroundingDetails: any = null;
     let turnAudioBase64: string | null = null;
@@ -1622,7 +1637,10 @@ export default function VoicePage() {
     setListening(false);
     listeningRef.current = false;
 
-    if (!queryToSend) return;
+    if (!queryToSend) {
+      setPipelineState("idle");
+      return;
+    }
 
     setFinalisedText((prev) => [queryToSend, ...prev]);
     sendVoiceToBackendRef.current(queryToSend);
@@ -1714,9 +1732,10 @@ export default function VoicePage() {
       } else {
         currentQueryRef.current = "";
         setInterimText("");
+        stopMediaRecording();
       }
     },
-    [finalizeAndSendSpeech]
+    [finalizeAndSendSpeech, stopMediaRecording]
   );
 
   const startListening = useCallback(() => {
