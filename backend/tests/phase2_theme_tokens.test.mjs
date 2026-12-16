@@ -55,6 +55,7 @@ test("Phase 2: tokens.css, ThemeModeSelect, and voice/page.tsx support independe
   const tokens = fs.readFileSync(path.resolve("frontend/app/voice/tokens.css"), "utf8");
   const select = fs.readFileSync(path.resolve("frontend/app/voice/components/ThemeModeSelect.tsx"), "utf8");
   const page = fs.readFileSync(path.resolve("frontend/app/voice/page.tsx"), "utf8");
+  const appShell = fs.readFileSync(path.resolve("frontend/app/components/AppShell.tsx"), "utf8");
 
   assert.ok(tokens.includes('[data-theme="light"][data-mode="persona"]'));
   assert.ok(tokens.includes('[data-theme="dark"][data-mode="persona"]'));
@@ -63,7 +64,7 @@ test("Phase 2: tokens.css, ThemeModeSelect, and voice/page.tsx support independe
   assert.ok(tokens.includes("prefers-reduced-motion: reduce"));
 
   assert.ok(select.includes('"light", "dark", "system"'));
-  assert.ok(page.includes('data-theme={isDark ? "dark" : "light"}'));
+  assert.ok(page.includes('data-theme={isDark ? "dark" : "light"}') || appShell.includes('data-theme={isDark ? "dark" : "light"}'));
   assert.ok(page.includes('data-mode={isPersonaMode ? "persona" : "research"}'));
   assert.ok(page.includes('aria-live="polite"'));
 });

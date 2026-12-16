@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { API_BASE } from "../config";
 import VisualizerCanvas, { VisualizerState } from "./components/VisualizerCanvas";
+import { PersonaVoiceStage } from "./components/PersonaVoiceStage";
+import { ResearchVoiceWorkspace } from "./components/ResearchVoiceWorkspace";
 import { ThemeModeSelect } from "./components/ThemeModeSelect";
 import { AppShell } from "../components/AppShell";
 import "../styles/voice-aura.css";
@@ -406,6 +408,18 @@ export default function VoicePage() {
   const [isAiSpeaking, setIsAiSpeaking] = useState<boolean>(false);
   const [listening, setListening] = useState(false);
   const [pipelineState, setPipelineState] = useState<VisualizerState>("idle");
+  const [isInterruptedState, setIsInterruptedState] = useState<boolean>(false);
+  const interruptedTimerRef = useRef<number | null>(null);
+  const triggerInterruptedState = useCallback(() => {
+    setIsInterruptedState(true);
+    if (interruptedTimerRef.current) {
+      window.clearTimeout(interruptedTimerRef.current);
+    }
+    interruptedTimerRef.current = window.setTimeout(() => {
+      setIsInterruptedState(false);
+      interruptedTimerRef.current = null;
+    }, 1100);
+  }, []);
   const [manualInput, setManualInput] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -534,6 +548,7 @@ export default function VoicePage() {
       }
     },
     onInterrupted: () => {
+      triggerInterruptedState();
       if (isPersonaModeRef.current) {
         currentStreamTextRef.current = "";
         activeAiMsgIdRef.current = null;
@@ -602,14 +617,43 @@ export default function VoicePage() {
     listeningRef.current = effectiveListening;
   }, [effectiveListening]);
 
-  // Compute dynamic pipeline state for chips and visualizer
+  // Compute dynamic pipeline state for chips and visualizer (10 distinct states)
   useEffect(() => {
+    const activeErr = (isPersonaMode ? geminiLive.error : null) || error;
+    const isMicDenied = Boolean(
+      activeErr && /permission|denied|notallowed|microphone access/i.test(activeErr)
+    );
+
+    if (isMicDenied) {
+      setPipelineState("mic_denied");
+      setActiveAnalyser(null);
+      return;
+    }
+
+    if (isInterruptedState) {
+      setPipelineState("interrupted");
+      setActiveAnalyser(null);
+      return;
+    }
+
     if (isPersonaMode) {
-      if (geminiLive.isSpeaking) {
+      if (geminiLive.connectionState === "connecting") {
+        setPipelineState("connecting");
+        setActiveAnalyser(null);
+      } else if (geminiLive.connectionState === "reconnecting") {
+        setPipelineState("reconnecting");
+        setActiveAnalyser(null);
+      } else if (geminiLive.connectionState === "error") {
+        setPipelineState("error");
+        setActiveAnalyser(null);
+      } else if (isStarted && geminiLive.connectionState === "disconnected") {
+        setPipelineState("disconnected");
+        setActiveAnalyser(null);
+      } else if (geminiLive.isSpeaking) {
         setPipelineState("speaking");
         setActiveAnalyser(geminiLive.speakerAnalyser || geminiLive.micAnalyser);
       } else if (geminiLive.isProcessing) {
-        setPipelineState("synthesizing");
+        setPipelineState("processing");
         setActiveAnalyser(null);
       } else if (interimText) {
         setPipelineState("transcribing");
@@ -622,11 +666,14 @@ export default function VoicePage() {
         setActiveAnalyser(null);
       }
     } else {
-      if (isAiSpeaking) {
+      if (activeErr && !isAiLoading && !isAiSpeaking && !listening) {
+        setPipelineState("error");
+        setActiveAnalyser(null);
+      } else if (isAiSpeaking) {
         setPipelineState("speaking");
         setActiveAnalyser(speakerAnalyserRef.current || micAnalyserRef.current);
       } else if (isAiLoading) {
-        setPipelineState("synthesizing");
+        setPipelineState("processing");
         setActiveAnalyser(null);
       } else if (interimText) {
         setPipelineState("transcribing");
@@ -641,6 +688,11 @@ export default function VoicePage() {
     }
   }, [
     isPersonaMode,
+    isStarted,
+    isInterruptedState,
+    error,
+    geminiLive.error,
+    geminiLive.connectionState,
     geminiLive.isSpeaking,
     geminiLive.isProcessing,
     geminiLive.isListening,
@@ -999,8 +1051,9 @@ export default function VoicePage() {
     }
     setIsAiSpeaking(false);
     setIsAiLoading(false);
+    triggerInterruptedState();
     latencyLoggerRef.current.markSilence();
-  }, []);
+  }, [triggerInterruptedState]);
 
   // Push-To-Talk (Hold Spacebar to speak) & Global Keyboard Shortcuts
   useEffect(() => {
@@ -1921,37 +1974,88 @@ export default function VoicePage() {
     idle: {
       label: "Ready",
       color: "bg-emerald-500",
-      chip: "border-slate-200 bg-white/70 text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300",
+      chip: "border-[var(--va-border)] bg-[var(--va-surface)] text-[var(--va-ink-muted)]",
       headline: "Ready when you are",
-      hint: "Tap the mic or hold Space to start talking.",
+      hint: "Tap Start speaking or hold Space to begin.",
+    },
+    connecting: {
+      label: "Connecting",
+      color: "bg-amber-400",
+      chip: "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300",
+      headline: "Connecting live audio…",
+      hint: "Opening low-latency duplex voice session.",
     },
     listening: {
       label: "Listening",
-      color: "bg-rose-500",
-      chip: "border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-300",
-      headline: "I'm listening…",
-      hint: "Speak naturally — I'll answer when you pause. Barge-in is always on.",
+      color: "bg-[var(--va-accent)]",
+      chip: "border-[var(--va-accent)]/40 bg-[var(--va-accent)]/10 text-[var(--va-accent)]",
+      headline: "Listening to you",
+      hint: "Speak naturally — I'll respond when you pause.",
     },
     transcribing: {
       label: "Transcribing",
-      color: "bg-amber-400",
-      chip: "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300",
-      headline: "Catching that…",
-      hint: "Converting your voice into text.",
+      color: "bg-[var(--va-accent)]",
+      chip: "border-[var(--va-accent)]/40 bg-[var(--va-accent)]/10 text-[var(--va-accent)]",
+      headline: "Catching your words…",
+      hint: "Converting speech to text.",
+    },
+    processing: {
+      label: "Processing",
+      color: "bg-[var(--va-accent)]",
+      chip: "border-[var(--va-accent)]/40 bg-[var(--va-accent)]/10 text-[var(--va-accent)]",
+      headline: isResearchMode ? "Researching & verifying…" : "Thinking…",
+      hint: isResearchMode
+        ? "Checking sources and synthesizing a cited report."
+        : "Preparing a grounded voice response.",
     },
     synthesizing: {
       label: "Thinking",
-      color: "bg-sky-400",
-      chip: "border-sky-500/40 bg-sky-500/10 text-sky-600 dark:text-sky-300",
-      headline: "Thinking it through…",
-      hint: "Searching, reasoning and preparing your answer.",
+      color: "bg-[var(--va-accent)]",
+      chip: "border-[var(--va-accent)]/40 bg-[var(--va-accent)]/10 text-[var(--va-accent)]",
+      headline: "Thinking…",
+      hint: "Preparing response.",
     },
     speaking: {
       label: "Speaking",
-      color: "bg-emerald-400",
-      chip: "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300",
-      headline: "Chatly is speaking",
-      hint: "Jump in anytime — just start talking to interrupt.",
+      color: "bg-indigo-500",
+      chip: "border-indigo-500/40 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300",
+      headline: isResearchMode ? "Speaking summary" : "Chatly is speaking",
+      hint: "Speak or tap Interrupt anytime to stop playback.",
+    },
+    interrupted: {
+      label: "Interrupted",
+      color: "bg-amber-500",
+      chip: "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300",
+      headline: "Playback stopped",
+      hint: "Audio cleared immediately. Ready for your next turn.",
+    },
+    reconnecting: {
+      label: "Reconnecting",
+      color: "bg-amber-500",
+      chip: "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300",
+      headline: "Reconnecting session…",
+      hint: "Restoring your live voice connection.",
+    },
+    disconnected: {
+      label: "Disconnected",
+      color: "bg-slate-400",
+      chip: "border-[var(--va-border)] bg-[var(--va-surface-muted)] text-[var(--va-ink-muted)]",
+      headline: "Live session disconnected",
+      hint: "Tap Reconnect Live Session to resume.",
+    },
+    mic_denied: {
+      label: "Mic denied",
+      color: "bg-rose-500",
+      chip: "border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-300",
+      headline: "Microphone access blocked",
+      hint: "Click the lock icon in your browser address bar, allow Microphone access, then reload or tap Start speaking.",
+    },
+    error: {
+      label: "Error",
+      color: "bg-rose-500",
+      chip: "border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-300",
+      headline: "Voice connection issue",
+      hint: "Check the notice above or retry your request.",
     },
   };
   const pipelineUi = PIPELINE_UI[pipelineState];
@@ -1994,9 +2098,8 @@ export default function VoicePage() {
 
   return (
     <div
-      data-theme={isDark ? "dark" : "light"}
       data-mode={isPersonaMode ? "persona" : "research"}
-      className="voice-studio va-shell relative min-h-screen flex flex-col overflow-x-hidden transition-colors duration-300 bg-[var(--chatly-canvas)] text-[var(--chatly-ink)]"
+      className="voice-studio relative min-h-screen flex flex-col overflow-x-hidden"
     >
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {`${isPersonaMode ? "Persona" : "Research"} mode · ${pipelineUi.label}: ${pipelineUi.headline}`}
@@ -2173,9 +2276,9 @@ export default function VoicePage() {
               COMMAND DOCK — MODE, EFFORT, LANGUAGE, QUOTA
           ===================================================== */}
           <div
-            className="va-card mt-3 p-2.5 transition-colors"
+            className="va-card mt-3 p-2.5 transition-colors overflow-hidden"
           >
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 max-w-full">
               {/* Operating Mode Buttons */}
               <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100 p-0.5 text-[11px] dark:border-white/10 dark:bg-white/5">
                 <button
@@ -2357,530 +2460,138 @@ export default function VoicePage() {
           )}
 
           {/* =====================================================
-              STUDIO GRID
+              STUDIO WORKSPACE (PERSONA vs RESEARCH)
           ===================================================== */}
-          <div
-            className={`mt-3 flex-1 ${
-              isSplitView
-                ? "grid items-start gap-4 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]"
-                : "flex flex-col items-center gap-4"
-            }`}
-          >
-            {/* =====================================================
-                VOICE STAGE
-            ===================================================== */}
-            {conversationMode !== "text-only" && (
-              <section
-                className={`va-card relative w-full overflow-hidden transition-colors ${
-                  isSplitView ? "mx-auto max-w-2xl lg:mx-0 lg:max-w-none" : "mx-auto max-w-2xl"
-                }`}
-              >
-                <div aria-hidden className="va-backdrop-dots pointer-events-none absolute inset-0 opacity-35" />
+          {isPersonaMode ? (
+            <div
+              className={`mt-3 flex-1 ${
+                isSplitView
+                  ? "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.92fr)]"
+                  : "mx-auto flex w-full max-w-2xl flex-col gap-4"
+              }`}
+            >
+              {conversationMode !== "text-only" && (
+                <PersonaVoiceStage
+                  pipelineState={pipelineState}
+                  pipelineUi={pipelineUi}
+                  analyserNode={activeAnalyser}
+                  isDark={isDark}
+                  isStarted={isStarted}
+                  effectiveListening={effectiveListening}
+                  effectiveAiSpeaking={effectiveAiSpeaking}
+                  voiceMuted={voiceMuted}
+                  volume={volume}
+                  handsFree={handsFree}
+                  personaLabel={activePersonaMeta.label}
+                  connectionLabel={
+                    geminiLive.connectionState === "connected"
+                      ? "Gemini Live · Duplex 16kHz/24kHz"
+                      : `Session · ${geminiLive.connectionState}`
+                  }
+                  interimText={interimText}
+                  aiResponse={aiResponse}
+                  showSubtitles={conversationMode === "voice-only"}
+                  quickPrompts={QUICK_DEBATE_PROMPTS}
+                  onToggleListening={toggleListening}
+                  onStopAiSpeaking={stopAiSpeaking}
+                  onToggleMute={handleToggleMute}
+                  onVolumeChange={handleVolumeChange}
+                  onToggleHandsFree={() => setHandsFree(!handsFree)}
+                  onSendQuickPrompt={(prompt) => sendVoiceToBackend(prompt)}
+                  onRetryConnection={() => geminiLive.connect()}
+                />
+              )}
 
-                <div className="relative z-10 flex flex-col p-4 sm:p-6">
-                  {/* Stage header */}
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 flex-wrap items-center gap-2">
-                      <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em] ${pipelineUi.chip}`}>
-                        <span className={`h-1.5 w-1.5 rounded-full ${pipelineUi.color}`} />
-                        {pipelineUi.label}
-                      </span>
-                      <span className="truncate text-[10px] font-medium uppercase tracking-wider text-[var(--va-ink-muted)]">
-                        {isPersonaMode
-                          ? `${activePersonaMeta.label} · AI character, one-sided by design`
-                          : activePersonaMeta.label}
-                      </span>
+              {conversationMode !== "voice-only" && (
+                <section className="va-card flex w-full min-w-0 flex-col overflow-hidden">
+                  <div className="flex items-center justify-between gap-2 border-b border-[var(--va-border)] px-4 py-3">
+                    <div className="min-w-0">
+                      <p className="va-serif text-sm font-semibold text-[var(--va-ink)]">
+                        Conversation Transcript
+                      </p>
+                      <p className="truncate text-[11px] text-[var(--va-ink-muted)]">
+                        {messages.length === 0
+                          ? "Speak or type to start"
+                          : `${messages.length} message${messages.length === 1 ? "" : "s"}`}
+                      </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setHandsFree(!handsFree)}
-                      className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition ${
-                        handsFree
-                          ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300"
-                          : "border-slate-200 bg-white/60 text-slate-500 hover:text-slate-800 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400 dark:hover:text-white"
-                      }`}
-                      title="Automatically reopen the mic after speaking"
-                    >
-                      <span>🤟</span>
-                      <span className="hidden sm:inline">{handsFree ? "Hands-free on" : "Hands-free off"}</span>
-                    </button>
-                  </div>
-
-                  {/* Orb */}
-                  <div className="relative mx-auto my-4 flex h-[280px] w-[280px] items-center justify-center sm:my-5 sm:h-[300px] sm:w-[300px]">
-                    <span className="orb-ring" />
-<span className={`absolute inset-6 rounded-full border ${isDark ? "border-white/[0.05]" : "border-slate-200/70"}`} />
-                    <span
-                      className={`absolute inset-2 rounded-full border ${
-                        pipelineState === "listening"
-                          ? "animate-pulse border-rose-500/20"
-                          : pipelineState === "speaking"
-                          ? "animate-pulse border-emerald-500/20"
-                          : "border-transparent"
-                      }`}
-                      style={{ animationDuration: "2.4s" }}
-                    />
-                    <VisualizerCanvas
-                      state={pipelineState}
-                      analyserNode={activeAnalyser}
-                      isDark={isDark}
-                      size={280}
-                      personaMode={selectedPersona}
-                    />
-
-                    <div
-                      className={`relative z-10 flex h-24 w-24 items-center justify-center rounded-full bg-gradient-to-tr text-white transition-all duration-300 sm:h-28 sm:w-28 ${orbTheme.gradient} ${orbTheme.glow} ${
-                        pipelineState === "listening" || pipelineState === "speaking" ? "scale-105" : ""
-                      } ${pipelineState === "synthesizing" ? "animate-pulse" : ""}`}
-                    >
-                      <span className="absolute inset-0 rounded-full ring-1 ring-inset ring-white/30" />
-                      <span className="select-none text-3xl sm:text-4xl">{orbEmoji}</span>
-                    </div>
-                  </div>
-
-                  {/* Status copy */}
-                  <div className="text-center">
-                    <p className="va-serif text-base font-semibold text-[var(--va-ink)] sm:text-lg">{pipelineUi.headline}</p>
-                    <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-[var(--va-ink-muted)]">{pipelineUi.hint}</p>
-                  </div>
-
-                  {/* Primary controls */}
-                  <div className="mt-4 flex flex-col items-center justify-center gap-2 sm:flex-row">
-                    <button
-                      type="button"
-                      disabled={!isStarted}
-                      onClick={toggleListening}
-                      className={`w-full touch-manipulation select-none rounded-2xl px-6 py-3.5 text-sm font-semibold transition-all duration-150 active:scale-[0.97] sm:w-auto sm:rounded-full cursor-pointer ${
-                        !isStarted
-                          ? "cursor-not-allowed border border-[var(--va-border)] bg-[var(--va-surface-muted)] text-[var(--va-ink-muted)] opacity-60"
-                          : effectiveListening
-                          ? "border border-rose-500 bg-rose-600 text-white shadow-sm hover:bg-rose-700"
-                          : effectiveAiSpeaking
-                          ? "border border-amber-500/50 bg-amber-500/15 text-amber-700 hover:bg-amber-500/25 dark:text-amber-300"
-                          : "va-btn-primary shadow-sm"
-                      }`}
-                    >
-                      <span className="flex items-center justify-center gap-2">
-                        <span className="text-base">{listening ? "⏹️" : "🎙️"}</span>
-                        <span>{effectiveListening ? "Stop & send" : effectiveAiSpeaking ? "Barge in & speak" : "Start speaking"}</span>
-                      </span>
-                    </button>
-
-                    {effectiveAiSpeaking && (
-                      <button
-                        type="button"
-                        onClick={stopAiSpeaking}
-                        className="w-full rounded-2xl border border-red-500/40 bg-red-500/10 px-5 py-3.5 text-xs font-semibold text-red-500 transition hover:bg-red-500/20 active:scale-95 dark:text-red-400 sm:w-auto sm:rounded-full"
-                      >
-                        ⏹ Stop AI
-                      </button>
+                    {messages.length > 0 && (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => exportConversationTranscript(messages)}
+                          className="va-btn-secondary px-2.5 py-1 text-[11px] font-medium cursor-pointer"
+                        >
+                          Export
+                        </button>
+                        <button
+                          type="button"
+                          onClick={clearHistory}
+                          className="rounded-lg px-2 py-1 text-[11px] font-medium text-[var(--va-ink-muted)] hover:text-rose-500 cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                      </div>
                     )}
                   </div>
 
-                  <p className="mt-2 text-center text-[10px] text-slate-500 dark:text-zinc-400">
-                    Hold <kbd className="rounded border border-slate-200 bg-white px-1 py-0.5 font-mono text-[9px] text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300">Space</kbd> to talk
-                    <span className="mx-1.5 text-slate-300 dark:text-zinc-700">·</span>
-                    <kbd className="rounded border border-slate-200 bg-white px-1 py-0.5 font-mono text-[9px] text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300">M</kbd> mute
-                    <span className="mx-1.5 text-slate-300 dark:text-zinc-700">·</span>
-                    <kbd className="rounded border border-slate-200 bg-white px-1 py-0.5 font-mono text-[9px] text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300">Esc</kbd> stop
-                  </p>
-
-                  {/* Volume */}
-                  <div className={`mt-4 flex items-center gap-3 rounded-2xl border px-3 py-2.5 ${isDark ? "border-white/[0.07] bg-white/[0.03]" : "border-slate-200 bg-white"}`}>
-                    <button
-                      type="button"
-                      onClick={handleToggleMute}
-                      className="text-base transition hover:scale-110 active:scale-95"
-                      title={voiceMuted ? "Unmute AI voice" : "Mute AI voice"}
-                    >
-                      {voiceMuted || volume === 0 ? "🔇" : volume < 0.35 ? "🔈" : volume < 0.75 ? "🔉" : "🔊"}
-                    </button>
-                    <input
-                      type="range"
-                      min="0"
-                      max="1"
-                      step="0.05"
-                      value={voiceMuted ? 0 : volume}
-                      onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
-                      className="h-1.5 flex-1 cursor-pointer appearance-none rounded-full bg-slate-200 accent-emerald-500 dark:bg-zinc-700"
-                      aria-label="AI voice volume"
-                    />
-                    <span className="w-8 text-right font-mono text-[11px] font-medium text-slate-600 dark:text-zinc-400">
-                      {Math.round((voiceMuted ? 0 : volume) * 100)}%
-                    </span>
-                  </div>
-
-                  {/* Quick prompts */}
-                  <div className="mt-5">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500 dark:text-zinc-400">Try a prompt</p>
-                      <span className="text-[10px] text-slate-500 dark:text-zinc-400">Tap to ask instantly</span>
-                    </div>
-                    <div className="mt-2 flex gap-1.5 overflow-x-auto pb-1">
-                      {QUICK_DEBATE_PROMPTS.map((item, i) => (
-                        <button
-                          key={i}
-                          type="button"
-                          onClick={() => sendVoiceToBackend(item.prompt)}
-                          className="shrink-0 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-xs transition hover:border-emerald-400/50 hover:bg-emerald-50 hover:text-emerald-800 active:scale-95 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:border-emerald-400/30 dark:hover:bg-emerald-400/10 dark:hover:text-white"
-                        >
-                          {item.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Subtitles in voice-only mode */}
-                  {conversationMode === "voice-only" && (interimText || aiResponse) && (
-                    <div className="mt-5 w-full">
-                      <div className={`rounded-2xl border p-3.5 backdrop-blur-md ${isDark ? "border-white/10 bg-white/[0.04]" : "border-slate-200 bg-white"}`}>
-                        <div className="mb-1 flex items-center justify-between gap-2">
-                          <p className={`text-[10px] font-bold uppercase tracking-wider ${interimText ? "text-amber-500" : "text-emerald-600 dark:text-emerald-400"}`}>
-                            {interimText ? "You" : "Chatly AI"}
-                          </p>
-                          {isAiSpeaking && (
-                            <span className="flex items-center gap-1 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
-                              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
-                              speaking
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-sm leading-relaxed text-slate-800 dark:text-zinc-200">{interimText || aiResponse}</p>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </section>
-            )}
-
-            {/* =====================================================
-                CONVERSATION PANEL
-            ===================================================== */}
-            {conversationMode !== "voice-only" && (
-              <section className={`flex w-full min-w-0 flex-col ${isSplitView ? "mx-auto max-w-3xl lg:mx-0 lg:max-w-none" : "mx-auto max-w-3xl"}`}>
-                <div
-                  className="va-card flex flex-col overflow-hidden transition-colors"
-                >
-                  {/* Panel header */}
-                  <div className="flex items-center justify-between gap-2 border-b border-[var(--va-border)] px-4 py-3">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--va-border)] bg-[var(--va-surface-muted)] text-xs font-semibold text-[var(--va-ink)]">
-                        {isResearchMode ? "R" : "P"}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="va-serif text-sm font-semibold text-[var(--va-ink)]">
-                          {isResearchMode ? "Research Report & Sources" : "Conversation Transcript"}
-                        </p>
-                        <p className="truncate text-[11px] text-[var(--va-ink-muted)]">
-                          {messages.length === 0 ? "No messages yet" : `${messages.length} message${messages.length === 1 ? "" : "s"}`}
-                          {isAiSpeaking ? " · speaking" : pipelineState === "synthesizing" ? " · thinking" : ""}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1">
-                      {messages.length > 0 && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => exportConversationTranscript(messages)}
-                            title="Download transcript"
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[10px] font-medium text-slate-600 transition hover:bg-slate-50 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300 dark:hover:bg-white/10"
-                          >
-                            📄<span className="hidden sm:inline">Export</span>
-                          </button>
-                          {messages.some((m) => !!m.audio) && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const lastAudioMsg = [...messages].reverse().find((m) => !!m.audio);
-                                if (lastAudioMsg && lastAudioMsg.audio) {
-                                  exportAudioFile(lastAudioMsg.audio, "wav", "chatly-ai-response.wav");
-                                }
-                              }}
-                              title="Download latest AI audio"
-                              className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2 py-1.5 text-[10px] font-medium text-emerald-600 transition hover:bg-emerald-500/20 dark:text-emerald-400"
-                            >
-                              🎵<span className="hidden sm:inline">Audio</span>
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={clearHistory}
-                            title="Clear history"
-                            className="inline-flex items-center gap-1 rounded-lg border border-transparent px-2 py-1.5 text-[10px] font-medium text-slate-500 transition hover:border-red-500/20 hover:bg-red-500/10 hover:text-red-500 dark:text-zinc-400 dark:hover:text-red-400"
-                          >
-                            🗑<span className="hidden sm:inline">Clear</span>
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Message feed */}
                   <div
                     ref={chatScrollRef}
-                    className={`flex-1 space-y-4 overflow-y-auto px-3 py-4 sm:px-4 ${
-                      isSplitView ? "max-h-[460px] lg:max-h-[calc(100vh-330px)]" : "max-h-[440px]"
-                    }`}
+                    className="flex-1 space-y-3 overflow-y-auto px-4 py-4"
+                    style={{ minHeight: "240px", maxHeight: "440px" }}
                   >
-                    {messages.length === 0 && !isAiLoading && (
-                      <div className="flex flex-col items-center justify-center px-4 py-10 text-center">
-                        <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/15 to-cyan-500/10 text-2xl shadow-inner">
-                          🎙️
-                        </div>
-                        <p className={`text-sm font-bold ${isDark ? "text-white" : "text-slate-900"}`}>Start a conversation</p>
-                        <p className="mt-1 max-w-[280px] text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
-                          Speak naturally in Hindi, Hinglish or English. Chatly answers with grounded, real-time voice.
-                        </p>
-                        <div className="mt-4 flex flex-wrap justify-center gap-1.5">
-                          {QUICK_DEBATE_PROMPTS.slice(0, 3).map((item, i) => (
-                            <button
-                              key={i}
-                              type="button"
-                              onClick={() => sendVoiceToBackend(item.prompt)}
-                              className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-medium text-slate-600 transition hover:border-emerald-400/50 hover:text-emerald-700 active:scale-95 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:text-white"
-                            >
-                              {item.label}
-                            </button>
-                          ))}
-                        </div>
+                    {messages.length === 0 && !effectiveAiLoading && (
+                      <div className="py-10 text-center text-xs text-[var(--va-ink-muted)]">
+                        Live transcripts of your voice conversation will appear here.
                       </div>
                     )}
 
                     {messages.map((msg) => {
                       const isUser = msg.sender === "user";
-                      const timeString = new Date(msg.timestamp).toLocaleTimeString([], {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      });
-
                       return (
-                        <div key={msg.id} className={`flex items-end gap-2.5 animate-in fade-in duration-200 ${isUser ? "flex-row-reverse" : ""}`}>
+                        <div
+                          key={msg.id}
+                          className={`flex flex-col ${isUser ? "items-end" : "items-start"}`}
+                        >
                           <div
-                            className={`flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-xl border text-sm shadow-sm ${
+                            className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
                               isUser
-                                ? "border-emerald-500/30 bg-emerald-500/10"
-                                : isDark
-                                ? "border-white/10 bg-white/[0.05]"
-                                : "border-slate-200 bg-slate-100"
+                                ? "rounded-br-xs bg-[var(--va-ink)] text-[var(--va-canvas)]"
+                                : "rounded-tl-xs border border-[var(--va-border)] bg-[var(--va-surface-muted)] text-[var(--va-ink)]"
                             }`}
                           >
-                            {isUser ? (
-                              currentUser?.avatar ? (
-                                <img src={currentUser.avatar} alt={currentUser.name} className="h-full w-full object-cover" />
-                              ) : (
-                                "🧑"
-                              )
-                            ) : (
-                              "🤖"
-                            )}
+                            <p className="whitespace-pre-wrap break-words">{msg.text}</p>
                           </div>
-
-                          <div className={`flex min-w-0 max-w-[86%] flex-col ${isUser ? "items-end" : "items-start"}`}>
-                            <div className="mb-1 flex items-center gap-1.5 px-1">
-                              <span className={`text-[10px] font-bold ${isDark ? "text-zinc-300" : "text-slate-700"}`}>
-                                {isUser ? currentUser?.name || "You" : "Chatly AI"}
-                              </span>
-                              {!isUser && msg.model && (
-                                <span className="rounded-full border border-slate-200 px-1.5 py-px text-[9px] font-medium text-slate-500 dark:border-white/10 dark:text-zinc-400">
-                                  {msg.model}
-                                </span>
-                              )}
-                              <span className="text-[9px] text-slate-500 dark:text-zinc-400">{timeString}</span>
-                            </div>
-
-                            <div
-                              className={`w-full rounded-2xl border px-3.5 py-3 text-sm leading-relaxed shadow-sm transition ${
-                                isUser
-                                  ? isDark
-                                    ? "rounded-tr-md border-emerald-500/35 bg-emerald-500/20 text-emerald-50"
-                                    : "rounded-tr-md border-emerald-600 bg-emerald-600 text-white"
-                                  : isDark
-                                  ? "rounded-tl-md border-white/10 bg-white/[0.05] text-zinc-200"
-                                  : "rounded-tl-md border-slate-200 bg-slate-50 text-slate-800"
-                              }`}
-                            >
-                              {/* RAG grounding badge */}
-                              {msg.ragSource && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setGroundingDrawerData({
-                                      ragSource: msg.ragSource!,
-                                      groundingDetails: msg.groundingDetails,
-                                      messageText: msg.text,
-                                    });
-                                    setIsGroundingDrawerOpen(true);
-                                  }}
-                                  title="View verified sources and counter-arguments"
-                                  className={`group/badge mb-2 mr-2 inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[11px] font-medium backdrop-blur-md transition-all hover:scale-105 active:scale-95 ${
-                                    msg.ragSource.includes("political_debate_rag")
-                                      ? isDark
-                                        ? "border-amber-500/40 bg-amber-500/15 text-amber-200 ring-1 ring-amber-500/20 hover:bg-amber-500/25"
-                                        : "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
-                                      : msg.ragSource.includes("fact_checks_rag")
-                                      ? isDark
-                                        ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200 ring-1 ring-emerald-500/20 hover:bg-emerald-500/25"
-                                        : "border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100"
-                                      : isDark
-                                      ? "border-purple-500/40 bg-purple-500/15 text-purple-200 hover:bg-purple-500/25"
-                                      : "border-purple-300 bg-purple-50 text-purple-900 hover:bg-purple-100"
-                                  }`}
-                                >
-                                  <span className="text-xs select-none">
-                                    {msg.ragSource.includes("political_debate_rag") ? "🚩" : msg.ragSource.includes("fact_checks_rag") ? "⚖️" : "🧠"}
-                                  </span>
-                                  <span className="font-semibold">
-                                    {msg.ragSource.includes("political_debate_rag")
-                                      ? "Debate GraphRAG Grounded"
-                                      : msg.ragSource.includes("fact_checks_rag")
-                                      ? "Fact-Check Grounded"
-                                      : "Knowledge Grounded"}
-                                  </span>
-                                  <span className="text-[10px] underline decoration-dotted opacity-70 group-hover/badge:opacity-100">🔍 Sources</span>
-                                </button>
-                              )}
-
-                              {/* Tool usage indicator */}
-                              {msg.toolUsed && (() => {
-                                const meta = getToolIndicatorMeta(msg.toolUsed);
-                                if (!meta) return null;
-                                return (
-                                  <div
-                                    className={`mb-2 inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[11px] font-medium backdrop-blur-md shadow-xs ${
-                                      isDark ? "border-cyan-500/30 bg-cyan-500/10 text-cyan-200" : "border-sky-300 bg-sky-50 text-sky-900"
-                                    }`}
-                                  >
-                                    <span className="text-xs select-none">{meta.icon}</span>
-                                    <span className="font-semibold">{meta.badgeText}</span>
-                                    {meta.detailText && (
-                                      <>
-                                        <span className="opacity-40">•</span>
-                                        <span className="max-w-[180px] truncate font-normal opacity-90 sm:max-w-[260px]">{meta.detailText}</span>
-                                      </>
-                                    )}
-                                  </div>
-                                );
-                              })()}
-
-                              {/* Fact-check score */}
-                              {msg.factCheck && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setActiveFactCheck(msg.factCheck!);
-                                    setIsFactCheckHudEnabled(true);
-                                  }}
-                                  title="Open the full Truth Meter audit"
-                                  className={`mb-2 mr-2 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold backdrop-blur-md transition-all hover:scale-105 active:scale-95 ${
-                                    (msg.factCheck.credibilityScore ?? 70) >= 80
-                                      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                                      : (msg.factCheck.credibilityScore ?? 70) >= 50
-                                      ? "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                                      : "border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-300"
-                                  }`}
-                                >
-                                  <span>{(msg.factCheck.credibilityScore ?? 70) >= 80 ? "✓" : (msg.factCheck.credibilityScore ?? 70) >= 50 ? "⚖️" : "⚠️"}</span>
-                                  <span>Truth: {Math.round(msg.factCheck.credibilityScore ?? 70)}%</span>
-                                  {msg.factCheck.fallaciesDetected && msg.factCheck.fallaciesDetected.length > 0 && (
-                                    <span className="rounded-full bg-rose-500/20 px-1.5 py-px text-[9px] text-rose-600 dark:text-rose-300">
-                                      {msg.factCheck.fallaciesDetected.length} fallacy
-                                    </span>
-                                  )}
-                                </button>
-                              )}
-
-                              {msg.thinkingSteps && msg.thinkingSteps.length > 0 && (
-                                <div className="mb-2.5">
-                                  <ThinkingAccordion steps={msg.thinkingSteps} />
-                                </div>
-                              )}
-
-                              <p className="whitespace-pre-wrap break-words">{msg.text}</p>
-
-                              {/* Message actions */}
-                              <div className={`mt-2 flex items-center gap-3 border-t pt-2 ${isUser ? "border-white/20 dark:border-emerald-300/20" : "border-slate-200/80 dark:border-white/10"}`}>
-                                <button
-                                  type="button"
-                                  onClick={() => copyToClipboard(msg.text, msg.id)}
-                                  className={`flex items-center gap-1 text-[10px] font-medium transition ${
-                                    isUser ? "text-white/70 hover:text-white dark:text-emerald-100/70 dark:hover:text-white" : "text-slate-500 hover:text-slate-800 dark:text-zinc-400 dark:hover:text-white"
-                                  }`}
-                                >
-                                  {copiedId === msg.id ? "✓ Copied" : "📋 Copy"}
-                                </button>
-
-                                {!isUser && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (msg.audio) {
-                                        playDeepgramAudio(msg.audio, "audio/wav", msg.text);
-                                      } else {
-                                        speakAiResponse(msg.text);
-                                      }
-                                    }}
-                                    className="flex items-center gap-1 text-[10px] font-medium text-emerald-600 transition hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300"
-                                  >
-                                    ▶ Replay
-                                  </button>
-                                )}
-                              </div>
-                            </div>
+                          <div className="mt-1 flex items-center gap-2 px-1 text-[10px] text-[var(--va-ink-muted)]">
+                            <span>
+                              {new Date(msg.timestamp).toLocaleTimeString([], {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </span>
+                            {!isUser && (
+                              <button
+                                type="button"
+                                onClick={() => copyToClipboard(msg.text, msg.id)}
+                                className="hover:text-[var(--va-ink)] cursor-pointer"
+                              >
+                                {copiedId === msg.id ? "Copied" : "Copy"}
+                              </button>
+                            )}
                           </div>
                         </div>
                       );
                     })}
 
-                    {/* Live thinking stepper */}
-                    {isAiLoading && currentThinkingSteps.length > 0 && (
-                      <div className="w-full">
-                        <ThinkingLiveStepper steps={currentThinkingSteps} />
-                      </div>
-                    )}
-
-                    {/* Loading placeholder */}
-                    {isAiLoading && currentThinkingSteps.length === 0 && (
-                      <div className="flex items-end gap-2.5 animate-in fade-in duration-200">
-                        <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border text-sm ${isDark ? "border-white/10 bg-white/[0.05]" : "border-slate-200 bg-slate-100"}`}>
-                          🤖
-                        </div>
-                        <div className="flex flex-col items-start">
-                          <div className="mb-1 flex items-center gap-1.5 px-1">
-                            <span className={`text-[10px] font-bold ${isDark ? "text-zinc-300" : "text-slate-700"}`}>Chatly AI</span>
-                            <span className="flex items-center gap-1 text-[9px] text-slate-500 dark:text-zinc-400">
-                              <span className="h-1.5 w-1.5 animate-ping rounded-full bg-sky-500 dark:bg-cyan-400" />
-                              consulting tools
-                            </span>
-                          </div>
-                          <div className={`flex items-center gap-2.5 rounded-2xl rounded-tl-md border px-4 py-3 ${isDark ? "border-white/10 bg-white/[0.04]" : "border-sky-200 bg-sky-50"}`}>
-                            <div className="flex items-center gap-1">
-                              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-sky-500 [animation-delay:-0.3s] dark:bg-cyan-400" />
-                              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-sky-500 [animation-delay:-0.15s] dark:bg-cyan-400" />
-                              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-sky-500 dark:bg-cyan-400" />
-                            </div>
-                            <span className="text-[11px] font-medium text-slate-500 dark:text-zinc-400">Synthesizing answer…</span>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Interim live transcript */}
                     {interimText && (
-                      <div className="flex flex-col items-end opacity-90">
-                        <span className="mb-1 flex items-center gap-1 px-1 text-[9px] font-semibold text-rose-500 dark:text-rose-400">
-                          <span className="h-1 w-1 animate-pulse rounded-full bg-rose-500" />
-                          Listening live
-                        </span>
-                        <div className="max-w-[86%] rounded-2xl rounded-tr-md border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs italic text-rose-700 dark:text-rose-200">
+                      <div className="flex justify-end">
+                        <div className="max-w-[86%] rounded-2xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-xs italic text-rose-600 dark:text-rose-300">
                           {interimText}
                         </div>
                       </div>
                     )}
                   </div>
 
-                  {/* Composer */}
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -2889,48 +2600,70 @@ export default function VoicePage() {
                       setManualInput("");
                       sendVoiceToBackend(textToSend);
                     }}
-                    className={`flex items-center gap-2 border-t p-2 ${isDark ? "border-white/[0.07] bg-white/[0.02]" : "border-slate-100 bg-white"}`}
+                    className="flex items-center gap-2 border-t border-[var(--va-border)] bg-[var(--va-surface)] p-2.5"
                   >
-                    <button
-                      type="button"
-                      onClick={toggleListening}
-                      aria-label={effectiveListening ? "Stop voice input" : "Start voice input"}
-                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border text-base transition active:scale-95 ${
-                        listening
-                          ? "border-rose-500/50 bg-rose-500/15 text-rose-500 dark:text-rose-300"
-                          : "border-slate-200 bg-slate-100 text-slate-600 hover:bg-slate-200 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300 dark:hover:bg-white/10"
-                      }`}
-                      title={listening ? "Stop listening" : "Start voice input"}
-                    >
-                      {listening ? "⏹️" : "🎙️"}
-                    </button>
-
                     <input
                       type="text"
                       value={manualInput}
                       onChange={(e) => setManualInput(e.target.value)}
-                      placeholder={
-                        isResearchMode
-                          ? `Search live facts & deep research (${effortLevel.toLowerCase()} effort)…`
-                          : `Talk to Gemini Live (${selectedPersona}) in real time…`
-                      }
-                      className="min-w-0 flex-1 bg-transparent px-1.5 py-2 text-sm outline-none text-slate-900 placeholder:text-slate-500 dark:text-white dark:placeholder:text-zinc-500"
+                      placeholder={`Message ${activePersonaMeta.label}…`}
+                      className="min-w-0 flex-1 bg-transparent px-2 py-1.5 text-sm text-[var(--va-ink)] placeholder:text-[var(--va-ink-muted)] outline-none"
                     />
-
                     <button
                       type="submit"
                       disabled={!manualInput.trim() || effectiveAiLoading}
-                      className={`shrink-0 rounded-xl px-4 py-2.5 text-xs font-semibold transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-30 ${
-                        isDark ? "bg-white text-black hover:bg-zinc-200" : "bg-emerald-600 text-white hover:bg-emerald-700"
-                      }`}
+                      className="va-btn-primary shrink-0 px-4 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
                     >
                       Send
                     </button>
                   </form>
-                </div>
-              </section>
-            )}
-          </div>
+                </section>
+              )}
+            </div>
+          ) : (
+            <div className="mt-3 flex-1">
+              <ResearchVoiceWorkspace
+                pipelineState={pipelineState}
+                pipelineUi={pipelineUi}
+                analyserNode={activeAnalyser}
+                isDark={isDark}
+                isStarted={isStarted}
+                effectiveListening={effectiveListening}
+                effectiveAiSpeaking={effectiveAiSpeaking}
+                isAiLoading={isAiLoading}
+                effortLevel={effortLevel}
+                interimText={interimText}
+                messages={messages}
+                currentThinkingSteps={currentThinkingSteps}
+                manualInput={manualInput}
+                copiedId={copiedId}
+                quickPrompts={QUICK_DEBATE_PROMPTS}
+                chatScrollRef={chatScrollRef}
+                onManualInputChange={setManualInput}
+                onSubmitText={(text) => sendVoiceToBackend(text)}
+                onToggleListening={toggleListening}
+                onStopAiSpeaking={stopAiSpeaking}
+                onCopy={copyToClipboard}
+                onReplaySummary={(msg) => {
+                  if (msg.audio) {
+                    playDeepgramAudio(msg.audio, "audio/wav", msg.spokenSummary || "");
+                  } else if (msg.spokenSummary) {
+                    speakAiResponse(msg.spokenSummary);
+                  }
+                }}
+                onOpenGroundingDrawer={(d) => {
+                  setGroundingDrawerData(d);
+                  setIsGroundingDrawerOpen(true);
+                }}
+                onOpenFactCheck={(fc) => {
+                  setActiveFactCheck(fc);
+                  setIsFactCheckHudEnabled(true);
+                }}
+                onExportTranscript={() => exportConversationTranscript(messages)}
+                onClearHistory={clearHistory}
+              />
+            </div>
+          )}
 
           {/* Footer */}
           <footer className="mt-auto pt-6 text-center text-[10px] text-[var(--va-ink-muted)]">

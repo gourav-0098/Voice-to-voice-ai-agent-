@@ -1,17 +1,36 @@
 "use client";
 
-import { useEffect, useRef, useCallback } from "react";
+import { useEffect, useRef } from "react";
 
-export type VisualizerState = "idle" | "listening" | "transcribing" | "synthesizing" | "speaking";
+export type VisualizerState =
+  | "idle"
+  | "connecting"
+  | "listening"
+  | "speaking"
+  | "processing"
+  | "transcribing"
+  | "synthesizing"
+  | "interrupted"
+  | "reconnecting"
+  | "disconnected"
+  | "mic_denied"
+  | "error";
 
-interface Particle {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  size: number;
-  opacity: number;
-  color: string;
+export type NormalizedVisualizerState =
+  | "idle"
+  | "connecting"
+  | "listening"
+  | "speaking"
+  | "processing"
+  | "interrupted"
+  | "reconnecting"
+  | "disconnected"
+  | "mic_denied"
+  | "error";
+
+export function normalizeVisualizerState(state: VisualizerState): NormalizedVisualizerState {
+  if (state === "transcribing" || state === "synthesizing") return "processing";
+  return state;
 }
 
 interface VisualizerCanvasProps {
@@ -22,309 +41,484 @@ interface VisualizerCanvasProps {
   personaMode?: string;
 }
 
-const COLORS = {
-  default: {
-    idle: { primary: "rgba(255,255,255,0.3)", secondary: "rgba(255,255,255,0.12)", glow: "rgba(255,255,255,0.08)" },
-    listening: { primary: "rgba(239,68,68,0.85)", secondary: "rgba(244,63,94,0.6)", glow: "rgba(239,68,68,0.4)" },
-    transcribing: { primary: "rgba(245,158,11,0.85)", secondary: "rgba(251,191,36,0.6)", glow: "rgba(245,158,11,0.35)" },
-    synthesizing: { primary: "rgba(6,182,212,0.9)", secondary: "rgba(59,130,246,0.6)", glow: "rgba(6,182,212,0.4)" },
-    speaking: { primary: "rgba(16,185,129,0.85)", secondary: "rgba(6,182,212,0.6)", glow: "rgba(16,185,129,0.4)" },
-  },
-  saffron: {
-    idle: { primary: "rgba(245,158,11,0.4)", secondary: "rgba(234,88,12,0.2)", glow: "rgba(245,158,11,0.12)" },
-    listening: { primary: "rgba(234,88,12,0.9)", secondary: "rgba(220,38,38,0.7)", glow: "rgba(234,88,12,0.45)" },
-    transcribing: { primary: "rgba(245,158,11,0.9)", secondary: "rgba(251,191,36,0.7)", glow: "rgba(245,158,11,0.4)" },
-    synthesizing: { primary: "rgba(249,115,22,0.95)", secondary: "rgba(245,158,11,0.7)", glow: "rgba(249,115,22,0.45)" },
-    speaking: { primary: "rgba(245,158,11,0.95)", secondary: "rgba(234,88,12,0.8)", glow: "rgba(245,158,11,0.5)" },
-  },
-  secular: {
-    idle: { primary: "rgba(59,130,246,0.35)", secondary: "rgba(6,182,212,0.18)", glow: "rgba(59,130,246,0.1)" },
-    listening: { primary: "rgba(239,68,68,0.85)", secondary: "rgba(59,130,246,0.6)", glow: "rgba(239,68,68,0.4)" },
-    transcribing: { primary: "rgba(6,182,212,0.85)", secondary: "rgba(59,130,246,0.6)", glow: "rgba(6,182,212,0.35)" },
-    synthesizing: { primary: "rgba(59,130,246,0.9)", secondary: "rgba(147,51,234,0.6)", glow: "rgba(59,130,246,0.4)" },
-    speaking: { primary: "rgba(6,182,212,0.9)", secondary: "rgba(59,130,246,0.7)", glow: "rgba(6,182,212,0.45)" },
+interface StatePalette {
+  primary: string;
+  secondary: string;
+  dot: string;
+  ring: string;
+  core: string;
+}
+
+function getPalette(state: NormalizedVisualizerState, isDark: boolean): StatePalette {
+  switch (state) {
+    case "listening":
+      return isDark
+        ? {
+            primary: "rgba(56, 189, 248, 0.95)",
+            secondary: "rgba(96, 165, 250, 0.55)",
+            dot: "rgba(56, 189, 248, 0.65)",
+            ring: "rgba(56, 189, 248, 0.24)",
+            core: "rgba(56, 189, 248, 0.14)",
+          }
+        : {
+            primary: "rgba(23, 92, 211, 0.92)",
+            secondary: "rgba(37, 99, 235, 0.48)",
+            dot: "rgba(23, 92, 211, 0.55)",
+            ring: "rgba(23, 92, 211, 0.2)",
+            core: "rgba(23, 92, 211, 0.08)",
+          };
+    case "speaking":
+      return isDark
+        ? {
+            primary: "rgba(129, 140, 248, 0.95)",
+            secondary: "rgba(56, 189, 248, 0.65)",
+            dot: "rgba(129, 140, 248, 0.6)",
+            ring: "rgba(129, 140, 248, 0.25)",
+            core: "rgba(56, 189, 248, 0.15)",
+          }
+        : {
+            primary: "rgba(17, 24, 39, 0.9)",
+            secondary: "rgba(23, 92, 211, 0.62)",
+            dot: "rgba(23, 92, 211, 0.5)",
+            ring: "rgba(17, 24, 39, 0.16)",
+            core: "rgba(23, 92, 211, 0.09)",
+          };
+    case "processing":
+      return isDark
+        ? {
+            primary: "rgba(56, 189, 248, 0.85)",
+            secondary: "rgba(148, 163, 184, 0.4)",
+            dot: "rgba(56, 189, 248, 0.45)",
+            ring: "rgba(56, 189, 248, 0.2)",
+            core: "rgba(56, 189, 248, 0.08)",
+          }
+        : {
+            primary: "rgba(23, 92, 211, 0.85)",
+            secondary: "rgba(100, 116, 139, 0.35)",
+            dot: "rgba(23, 92, 211, 0.4)",
+            ring: "rgba(23, 92, 211, 0.16)",
+            core: "rgba(23, 92, 211, 0.06)",
+          };
+    case "connecting":
+    case "reconnecting":
+      return isDark
+        ? {
+            primary: "rgba(251, 191, 36, 0.9)",
+            secondary: "rgba(56, 189, 248, 0.45)",
+            dot: "rgba(251, 191, 36, 0.5)",
+            ring: "rgba(251, 191, 36, 0.22)",
+            core: "rgba(251, 191, 36, 0.08)",
+          }
+        : {
+            primary: "rgba(180, 83, 9, 0.88)",
+            secondary: "rgba(23, 92, 211, 0.38)",
+            dot: "rgba(180, 83, 9, 0.45)",
+            ring: "rgba(180, 83, 9, 0.18)",
+            core: "rgba(180, 83, 9, 0.07)",
+          };
+    case "interrupted":
+      return isDark
+        ? {
+            primary: "rgba(251, 146, 60, 0.9)",
+            secondary: "rgba(244, 63, 94, 0.45)",
+            dot: "rgba(251, 146, 60, 0.45)",
+            ring: "rgba(251, 146, 60, 0.25)",
+            core: "rgba(244, 63, 94, 0.1)",
+          }
+        : {
+            primary: "rgba(194, 65, 12, 0.9)",
+            secondary: "rgba(225, 29, 72, 0.4)",
+            dot: "rgba(194, 65, 12, 0.45)",
+            ring: "rgba(194, 65, 12, 0.2)",
+            core: "rgba(225, 29, 72, 0.08)",
+          };
+    case "mic_denied":
+    case "error":
+      return isDark
+        ? {
+            primary: "rgba(248, 113, 113, 0.9)",
+            secondary: "rgba(248, 113, 113, 0.38)",
+            dot: "rgba(248, 113, 113, 0.45)",
+            ring: "rgba(248, 113, 113, 0.22)",
+            core: "rgba(248, 113, 113, 0.09)",
+          }
+        : {
+            primary: "rgba(220, 38, 38, 0.88)",
+            secondary: "rgba(220, 38, 38, 0.32)",
+            dot: "rgba(220, 38, 38, 0.42)",
+            ring: "rgba(220, 38, 38, 0.18)",
+            core: "rgba(220, 38, 38, 0.07)",
+          };
+    case "disconnected":
+      return isDark
+        ? {
+            primary: "rgba(148, 163, 184, 0.45)",
+            secondary: "rgba(148, 163, 184, 0.2)",
+            dot: "rgba(148, 163, 184, 0.22)",
+            ring: "rgba(148, 163, 184, 0.14)",
+            core: "rgba(148, 163, 184, 0.04)",
+          }
+        : {
+            primary: "rgba(100, 116, 139, 0.5)",
+            secondary: "rgba(100, 116, 139, 0.22)",
+            dot: "rgba(100, 116, 139, 0.25)",
+            ring: "rgba(100, 116, 139, 0.15)",
+            core: "rgba(100, 116, 139, 0.04)",
+          };
+    case "idle":
+    default:
+      return isDark
+        ? {
+            primary: "rgba(226, 232, 240, 0.62)",
+            secondary: "rgba(56, 189, 248, 0.28)",
+            dot: "rgba(148, 163, 184, 0.34)",
+            ring: "rgba(148, 163, 184, 0.18)",
+            core: "rgba(56, 189, 248, 0.06)",
+          }
+        : {
+            primary: "rgba(17, 24, 39, 0.65)",
+            secondary: "rgba(23, 92, 211, 0.26)",
+            dot: "rgba(100, 116, 139, 0.3)",
+            ring: "rgba(17, 24, 39, 0.12)",
+            core: "rgba(23, 92, 211, 0.05)",
+          };
   }
-};
+}
 
 export default function VisualizerCanvas({
   state,
   analyserNode,
   isDark = true,
-  size = 280,
-  personaMode = "conversational",
+  size = 300,
 }: VisualizerCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const animFrameRef = useRef<number | null>(null);
-  const prevAmplitudesRef = useRef<number[]>([]);
-  const particlesRef = useRef<Particle[]>([]);
-  const micSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
-  const analyserRef = useRef<AnalyserNode | null>(null);
-  const audioContextRef = useRef<AudioContext | null>(null);
+  const smoothedBinsRef = useRef<Float32Array>(new Float32Array(64));
+  const smoothedRmsRef = useRef<number>(0);
 
-  const getColor = useCallback(() => {
-    const isSaffron = personaMode === "andhbhakt" || personaMode === "saffron";
-    const isSecular = personaMode === "secular";
-    const palette = isSaffron ? COLORS.saffron : isSecular ? COLORS.secular : COLORS.default;
+  // Keep latest props in refs so a single RAF loop runs smoothly without restarts
+  const stateRef = useRef<NormalizedVisualizerState>(normalizeVisualizerState(state));
+  const analyserRef = useRef<AnalyserNode | null>(analyserNode);
+  const isDarkRef = useRef<boolean>(isDark);
 
-    if (state === "idle") {
-      return isDark
-        ? palette.idle
-        : { primary: "rgba(100,116,139,0.3)", secondary: "rgba(148,163,184,0.2)", glow: "rgba(148,163,184,0.08)" };
+  useEffect(() => {
+    const next = normalizeVisualizerState(state);
+    stateRef.current = next;
+    // Immediately clear stale smoothed audio when interrupted, idle, or disconnected
+    if (next === "interrupted" || next === "disconnected" || next === "mic_denied" || next === "error") {
+      smoothedBinsRef.current.fill(0);
+      smoothedRmsRef.current = 0;
     }
-    return palette[state] || palette.idle;
-  }, [state, isDark, personaMode]);
+  }, [state]);
 
-  const initAudioContext = useCallback(async () => {
-    try {
-      if (!audioContextRef.current) {
-        audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
-      }
-      if (!analyserRef.current) {
-        analyserRef.current = audioContextRef.current.createAnalyser();
-        analyserRef.current.fftSize = 256;
-        analyserRef.current.smoothingTimeConstant = 0.8;
-      }
-      const ctx = audioContextRef.current;
-      if (!micSourceRef.current && ctx.state === "suspended") {
-        await ctx.resume();
-      }
-    } catch (_) {}
-  }, []);
+  useEffect(() => {
+    analyserRef.current = analyserNode;
+  }, [analyserNode]);
 
-  const connectMicStream = useCallback((stream: MediaStream) => {
-    initAudioContext();
-    try {
-      const ctx = audioContextRef.current;
-      const analyser = analyserRef.current;
-      if (ctx && analyser && !micSourceRef.current) {
-        micSourceRef.current = ctx.createMediaStreamSource(stream);
-        micSourceRef.current.connect(analyser);
-      }
-    } catch (_) {}
-  }, [initAudioContext]);
+  useEffect(() => {
+    isDarkRef.current = isDark;
+  }, [isDark]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
+    const dpr = typeof window !== "undefined" ? Math.min(window.devicePixelRatio || 1, 2) : 1;
     canvas.width = size * dpr;
     canvas.height = size * dpr;
-    ctx.scale(dpr, dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const centerX = size / 2;
-    const centerY = size / 2;
-    const baseRadius = size * 0.35;
-    const bufferLength = analyserRef.current ? analyserRef.current.frequencyBinCount : 64;
-    const dataArray = new Uint8Array(bufferLength);
-    const timeArray = new Uint8Array(bufferLength);
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    const numBars = 48;
-    if (prevAmplitudesRef.current.length !== numBars) {
-      prevAmplitudesRef.current = new Array(numBars).fill(0);
-    }
+    const cx = size / 2;
+    const cy = size / 2;
+    const baseR = size * 0.28;
+    const numPoints = 64;
+    const freqData = new Uint8Array(128);
+    const timeData = new Uint8Array(128);
 
     let phase = 0;
 
-    const createParticles = (count: number) => {
-      const particles: Particle[] = [];
-      const color = getColor();
-      for (let i = 0; i < count; i++) {
-        const angle = (i / count) * Math.PI * 2;
-        const radius = baseRadius + Math.random() * 30;
-        particles.push({
-          x: centerX + Math.cos(angle) * radius,
-          y: centerY + Math.sin(angle) * radius,
-          vx: (Math.random() - 0.5) * 0.5,
-          vy: (Math.random() - 0.5) * 0.5,
-          size: Math.random() * 2 + 0.5,
-          opacity: Math.random() * 0.5 + 0.2,
-          color: state === "listening" ? `rgba(239,68,68,${Math.random() * 0.5 + 0.3})` :
-                 state === "speaking" ? `rgba(16,185,129,${Math.random() * 0.5 + 0.3})` :
-                 state === "synthesizing" ? `rgba(6,182,212,${Math.random() * 0.5 + 0.3})` :
-                 state === "transcribing" ? `rgba(245,158,11,${Math.random() * 0.5 + 0.3})` :
-                 `rgba(255,255,255,${Math.random() * 0.3 + 0.1})`,
-        });
+    const drawSmoothClosedCurve = (points: Array<{ x: number; y: number }>) => {
+      if (points.length < 3) return;
+      ctx.beginPath();
+      const firstMidX = (points[points.length - 1].x + points[0].x) / 2;
+      const firstMidY = (points[points.length - 1].y + points[0].y) / 2;
+      ctx.moveTo(firstMidX, firstMidY);
+      for (let i = 0; i < points.length; i++) {
+        const curr = points[i];
+        const next = points[(i + 1) % points.length];
+        const midX = (curr.x + next.x) / 2;
+        const midY = (curr.y + next.y) / 2;
+        ctx.quadraticCurveTo(curr.x, curr.y, midX, midY);
       }
-      return particles;
+      ctx.closePath();
     };
-
-    particlesRef.current = createParticles(24);
 
     const render = () => {
       ctx.clearRect(0, 0, size, size);
-      phase += 0.03;
 
-      let avgVolume = 0;
-      let timeAvg = 0;
-      if (analyserRef.current && (state === "listening" || state === "speaking")) {
-        (analyserRef.current.getByteFrequencyData as (array: Uint8Array) => void)(dataArray);
-        (analyserRef.current.getByteTimeDomainData as (array: Uint8Array) => void)(timeArray);
-        let sum = 0;
-        for (let i = 0; i < 32; i++) sum += dataArray[i];
-        avgVolume = sum / 32 / 255;
-        let tSum = 0;
-        for (let i = 0; i < bufferLength; i++) tSum += Math.abs(timeArray[i] - 128);
-        timeAvg = tSum / bufferLength / 128;
+      const activeState = stateRef.current;
+      const analyser = analyserRef.current;
+      const palette = getPalette(activeState, isDarkRef.current);
+
+      if (!reducedMotion) {
+        phase += activeState === "speaking" ? 0.026 : activeState === "listening" ? 0.02 : 0.012;
       }
 
-      const colors = getColor();
+      // 1. Sample real audio from AnalyserNode when listening or speaking
+      let rawRms = 0;
+      const isAudioActive = activeState === "listening" || activeState === "speaking";
 
-      // 1. Draw outer ambient glow
-      const glowRadius = baseRadius * (1.35 + avgVolume * 0.5);
-      const glowGrad = ctx.createRadialGradient(centerX, centerY, baseRadius * 0.7, centerX, centerY, glowRadius);
-      glowGrad.addColorStop(0, colors.glow);
-      glowGrad.addColorStop(1, "transparent");
-      ctx.fillStyle = glowGrad;
-      ctx.beginPath();
-      ctx.arc(centerX, centerY, glowRadius, 0, Math.PI * 2);
-      ctx.fill();
+      if (isAudioActive && analyser) {
+        const binCount = Math.min(analyser.frequencyBinCount, freqData.length);
+        const freqSlice = freqData.subarray(0, binCount);
+        const timeSlice = timeData.subarray(0, binCount);
+        analyser.getByteFrequencyData(freqSlice);
+        analyser.getByteTimeDomainData(timeSlice);
 
-      // 2. Draw circular harmonic wave mesh
-      ctx.save();
-      ctx.translate(centerX, centerY);
-
-      const rings = state === "idle" ? 2 : 3;
-      for (let r = 0; r < rings; r++) {
-        const ringRadius = baseRadius + r * 6;
-        ctx.beginPath();
-        for (let i = 0; i <= numBars; i++) {
-          const idx = i % numBars;
-          const angle = (idx / numBars) * Math.PI * 2;
-
-          let targetAmp = 0;
-          if (analyserRef.current && (state === "listening" || state === "speaking")) {
-            const dataIdx = Math.floor((idx / numBars) * (bufferLength / 2));
-            targetAmp = (dataArray[dataIdx] || 0) / 255;
-          } else if (state === "synthesizing") {
-            targetAmp = (Math.sin(angle * 4 + phase * 2 + r) + 1) * 0.3;
-          } else {
-            targetAmp = (Math.sin(angle * 3 + phase + r) + 1) * 0.08;
-          }
-
-          prevAmplitudesRef.current[idx] = prevAmplitudesRef.current[idx] * 0.75 + targetAmp * 0.25;
-          const amp = prevAmplitudesRef.current[idx];
-
-          const radius = ringRadius + amp * (state === "idle" ? 10 : 35);
-          const x = Math.cos(angle) * radius;
-          const y = Math.sin(angle) * radius;
-
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
+        let sumSq = 0;
+        for (let i = 0; i < binCount; i++) {
+          const norm = (timeSlice[i] - 128) / 128;
+          sumSq += norm * norm;
         }
-        ctx.closePath();
-        ctx.strokeStyle = r === 0 ? colors.primary : colors.secondary;
-        ctx.lineWidth = r === 0 ? 2 : 1.2;
-        ctx.stroke();
+        rawRms = Math.sqrt(sumSq / Math.max(1, binCount));
+
+        // Noise gate: return cleanly to calm when silent
+        const gatedRms = rawRms < 0.012 ? 0 : Math.min(1, rawRms * 3.4);
+        smoothedRmsRef.current = smoothedRmsRef.current * 0.78 + gatedRms * 0.22;
+
+        for (let i = 0; i < numPoints; i++) {
+          // Mirror half-spectrum cleanly around the circle
+          const halfIdx = i < numPoints / 2 ? i : numPoints - 1 - i;
+          const binIdx = Math.min(
+            binCount - 1,
+            Math.floor((halfIdx / (numPoints / 2)) * (binCount * 0.65))
+          );
+          const mag = rawRms < 0.012 ? 0 : freqSlice[binIdx] / 255;
+          smoothedBinsRef.current[i] = smoothedBinsRef.current[i] * 0.72 + mag * 0.28;
+        }
+      } else {
+        // Decay smoothly to zero when not actively capturing/playing audio
+        smoothedRmsRef.current *= 0.82;
+        for (let i = 0; i < numPoints; i++) {
+          smoothedBinsRef.current[i] *= 0.82;
+        }
       }
+
+      const rms = smoothedRmsRef.current;
+
+      // 2. Polar halftone dot-matrix field (Voice Aura signature geometry)
+      const dotRings = [
+        { radius: baseR * 1.38, count: 36, baseSize: 1.25 },
+        { radius: baseR * 1.56, count: 48, baseSize: 1.05 },
+      ];
+      for (let rIdx = 0; rIdx < dotRings.length; rIdx++) {
+        const ring = dotRings[rIdx];
+        const rotation = reducedMotion ? 0 : phase * (rIdx === 0 ? 0.15 : -0.1);
+        for (let i = 0; i < ring.count; i++) {
+          const angle = (i / ring.count) * Math.PI * 2 + rotation;
+          const binIdx = Math.floor((i / ring.count) * numPoints) % numPoints;
+          const binAmp = smoothedBinsRef.current[binIdx];
+          const radialPush = isAudioActive ? binAmp * (rIdx === 0 ? 14 : 18) : 0;
+          const r = ring.radius + radialPush;
+          const x = cx + Math.cos(angle) * r;
+          const y = cy + Math.sin(angle) * r;
+
+          ctx.fillStyle = palette.dot;
+          ctx.beginPath();
+          ctx.arc(x, y, ring.baseSize + binAmp * 1.3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // 3. Outer reference hairline ring
+      ctx.save();
+      ctx.strokeStyle = palette.ring;
+      ctx.lineWidth = 1;
+      if (activeState === "reconnecting" || activeState === "disconnected") {
+        ctx.setLineDash([4, 6]);
+      }
+      ctx.beginPath();
+      ctx.arc(cx, cy, baseR * 1.22 + rms * 8, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.restore();
 
-      // 3. Frequency ray bursts
-      if ((state === "listening" || state === "speaking") && avgVolume > 0.04) {
+      // 4. State-specific centerpiece geometry
+      if (activeState === "connecting" || activeState === "reconnecting") {
+        // Restrained sweeping arc for handshake/reconnection
+        const startAngle = reducedMotion ? -Math.PI / 2 : phase * 2.2;
+        const arcSpan = activeState === "connecting" ? Math.PI * 1.15 : Math.PI * 0.8;
         ctx.save();
-        ctx.translate(centerX, centerY);
-        for (let i = 0; i < numBars; i += 2) {
-          const angle = (i / numBars) * Math.PI * 2;
-          const amp = prevAmplitudesRef.current[i];
-          const innerR = baseRadius + 4;
-          const outerR = baseRadius + 8 + amp * 40;
-          const x1 = Math.cos(angle) * innerR;
-          const y1 = Math.sin(angle) * innerR;
-          const x2 = Math.cos(angle) * outerR;
-          const y2 = Math.sin(angle) * outerR;
-          ctx.beginPath();
-          ctx.moveTo(x1, y1);
-          ctx.lineTo(x2, y2);
-          ctx.strokeStyle = colors.primary;
-          ctx.lineWidth = 2;
-          ctx.lineCap = "round";
+        ctx.strokeStyle = palette.primary;
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.arc(cx, cy, baseR, startAngle, startAngle + arcSpan);
+        ctx.stroke();
+
+        ctx.strokeStyle = palette.secondary;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, baseR * 0.84, -startAngle * 0.7, -startAngle * 0.7 + Math.PI * 0.75);
+        ctx.stroke();
+        ctx.restore();
+      } else if (activeState === "processing") {
+        // Counter-rotating precision geometric rings
+        const rot = reducedMotion ? 0 : phase * 1.4;
+        for (let layer = 0; layer < 2; layer++) {
+          const pts: Array<{ x: number; y: number }> = [];
+          const lobes = layer === 0 ? 4 : 6;
+          const rBase = baseR * (layer === 0 ? 1.0 : 0.86);
+          for (let i = 0; i < numPoints; i++) {
+            const angle = (i / numPoints) * Math.PI * 2;
+            const mod = Math.sin(angle * lobes + rot * (layer === 0 ? 1 : -1.2)) * 4.5;
+            const r = rBase + mod;
+            pts.push({ x: cx + Math.cos(angle) * r, y: cy + Math.sin(angle) * r });
+          }
+          drawSmoothClosedCurve(pts);
+          ctx.strokeStyle = layer === 0 ? palette.primary : palette.secondary;
+          ctx.lineWidth = layer === 0 ? 2 : 1.25;
           ctx.stroke();
         }
+      } else if (activeState === "interrupted") {
+        // Crisp muted horizontal bar inside a settled circle
+        ctx.strokeStyle = palette.primary;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, baseR * 0.94, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = palette.primary;
+        ctx.lineWidth = 2.5;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(cx - baseR * 0.34, cy);
+        ctx.lineTo(cx + baseR * 0.34, cy);
+        ctx.stroke();
+      } else if (activeState === "mic_denied" || activeState === "error") {
+        // Broken alert ring with diagonal slash
+        ctx.strokeStyle = palette.primary;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, baseR * 0.94, 0.35, Math.PI * 2 - 0.35);
+        ctx.stroke();
+
+        ctx.lineWidth = 2;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(cx - baseR * 0.28, cy - baseR * 0.28);
+        ctx.lineTo(cx + baseR * 0.28, cy + baseR * 0.28);
+        ctx.stroke();
+      } else if (activeState === "disconnected") {
+        // Quiet static dashed ring
+        ctx.save();
+        ctx.strokeStyle = palette.primary;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 6]);
+        ctx.beginPath();
+        ctx.arc(cx, cy, baseR * 0.95, 0, Math.PI * 2);
+        ctx.stroke();
         ctx.restore();
-      }
+      } else {
+        // IDLE, LISTENING, SPEAKING: layered organic frequency ribbons + inner ticks
+        const ribbons = activeState === "idle" ? 2 : 3;
+        for (let rIdx = 0; rIdx < ribbons; rIdx++) {
+          const pts: Array<{ x: number; y: number }> = [];
+          const ribbonScale = 1 - rIdx * 0.08;
+          const phaseShift = rIdx * 1.1;
 
-      // 4. Glowing particle accents
-      ctx.save();
-      particlesRef.current.forEach((p) => {
-        const ampScale = state === "idle" ? 0.3 : state === "listening" || state === "speaking" ? avgVolume * 1.5 : state === "synthesizing" ? 0.6 : 0.5;
-        p.x += p.vx * ampScale;
-        p.y += p.vy * ampScale;
+          for (let i = 0; i < numPoints; i++) {
+            const angle = (i / numPoints) * Math.PI * 2;
+            const binAmp = smoothedBinsRef.current[i];
 
-        const dx = p.x - centerX;
-        const dy = p.y - centerY;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        const maxDist = baseRadius * (1.5 + avgVolume * 0.5);
-        if (dist > maxDist) {
-          p.vx *= -1;
-          p.vy *= -1;
-          const angle = Math.atan2(dy, dx);
-          p.x = centerX + Math.cos(angle) * (baseRadius + 10);
-          p.y = centerY + Math.sin(angle) * (baseRadius + 10);
+            // Calm subtle breath in idle; real FFT displacement in listening/speaking
+            const idleWave =
+              activeState === "idle" && !reducedMotion
+                ? Math.sin(angle * 3 + phase + phaseShift) * 1.8
+                : 0;
+
+            const audioWave = isAudioActive
+              ? binAmp * (activeState === "speaking" ? 30 : 24) * (1 - rIdx * 0.22) +
+                Math.sin(angle * 4 - phase * 1.5 + phaseShift) * rms * 8
+              : 0;
+
+            const r = baseR * ribbonScale + idleWave + audioWave;
+            pts.push({
+              x: cx + Math.cos(angle) * r,
+              y: cy + Math.sin(angle) * r,
+            });
+          }
+
+          drawSmoothClosedCurve(pts);
+          ctx.strokeStyle = rIdx === 0 ? palette.primary : palette.secondary;
+          ctx.lineWidth = rIdx === 0 ? 2.2 : 1.25;
+          ctx.stroke();
+
+          if (rIdx === 0) {
+            ctx.fillStyle = palette.core;
+            ctx.fill();
+          }
         }
 
-        const pulse = (Math.sin(phase * 3 + p.size * 10) + 1) * 0.5;
-        const finalOpacity = p.opacity * (0.5 + pulse * 0.5) * ampScale;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, Math.max(0.5, p.size * ampScale), 0, Math.PI * 2);
-        ctx.fillStyle = p.color.replace(/[\d.]+\)$/, `${finalOpacity})`);
-        ctx.fill();
-      });
-      ctx.restore();
-
-      // 5. Breathing pulse for idle state
-      if (state === "idle") {
-        const breathScale = 1 + Math.sin(phase * 1.5) * 0.08;
-        const breathGlowGrad = ctx.createRadialGradient(
-          centerX, centerY, baseRadius * 0.5,
-          centerX, centerY, baseRadius * breathScale * 1.5
-        );
-        breathGlowGrad.addColorStop(0, isDark ? "rgba(255,255,255,0.05)" : "rgba(100,116,139,0.05)");
-        breathGlowGrad.addColorStop(1, "transparent");
-        ctx.fillStyle = breathGlowGrad;
-        ctx.beginPath();
-        ctx.arc(centerX, centerY, baseRadius * breathScale * 1.5, 0, Math.PI * 2);
-        ctx.fill();
+        // Radial acoustic ticks (only visible when real audio is above noise gate)
+        if (isAudioActive && rms > 0.015) {
+          ctx.strokeStyle = palette.primary;
+          ctx.lineWidth = 1.5;
+          ctx.lineCap = "round";
+          for (let i = 0; i < numPoints; i += 2) {
+            const angle = (i / numPoints) * Math.PI * 2;
+            const amp = smoothedBinsRef.current[i];
+            if (amp < 0.04) continue;
+            const r1 = baseR * 1.05;
+            const r2 = r1 + 4 + amp * 16;
+            ctx.beginPath();
+            ctx.moveTo(cx + Math.cos(angle) * r1, cy + Math.sin(angle) * r1);
+            ctx.lineTo(cx + Math.cos(angle) * r2, cy + Math.sin(angle) * r2);
+            ctx.stroke();
+          }
+        }
       }
 
-      // 6. Central core glow
-      const coreGrad = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, baseRadius * 0.3);
-      coreGrad.addColorStop(0, state === "idle" ? (isDark ? "rgba(255,255,255,0.06)" : "rgba(100,116,139,0.06)") :
-        state === "listening" ? "rgba(239,68,68,0.15)" :
-        state === "synthesizing" ? "rgba(6,182,212,0.15)" : "rgba(16,185,129,0.15)");
-      coreGrad.addColorStop(1, "transparent");
-      ctx.fillStyle = coreGrad;
+      // 5. Crisp inner acoustic core disc
+      const coreR = baseR * (0.42 + rms * 0.08);
+      ctx.fillStyle = palette.core;
       ctx.beginPath();
-      ctx.arc(centerX, centerY, baseRadius * 0.3, 0, Math.PI * 2);
+      ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
       ctx.fill();
 
-      animFrameRef.current = requestAnimationFrame(render);
+      ctx.strokeStyle = palette.ring;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      if (!reducedMotion) {
+        animFrameRef.current = requestAnimationFrame(render);
+      }
     };
 
     render();
 
     return () => {
-      if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
-    };
-  }, [state, analyserNode, isDark, size, getColor]);
-
-  // Expose connectMicStream for parent component
-  useEffect(() => {
-    return () => {
-      if (micSourceRef.current) {
-        try { micSourceRef.current.disconnect(); } catch (_) {}
-        micSourceRef.current = null;
+      if (animFrameRef.current !== null) {
+        cancelAnimationFrame(animFrameRef.current);
+        animFrameRef.current = null;
       }
     };
-  }, []);
+  }, [size]);
 
   return (
     <canvas
       ref={canvasRef}
-      style={{ width: `${size}px`, height: `${size}px` }}
-      className="pointer-events-none absolute inset-0 z-0 m-auto select-none"
+      style={{ width: size, height: size }}
+      className="pointer-events-none select-none block"
+      aria-hidden="true"
     />
   );
 }
