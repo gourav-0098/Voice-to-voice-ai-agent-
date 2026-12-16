@@ -2098,7 +2098,7 @@ export default function VoicePage() {
       ===================================================== */}
       <AppShell
         activeRoute="voice"
-        title={isPersonaMode ? "Voice Studio · Persona" : "Voice Studio · Research"}
+        title={isPersonaMode ? "Voice Studio" : "Research Voice"}
         subtitle={
           isPersonaMode
             ? "andhbhakt · AI character, one-sided by design"

@@ -555,9 +555,6 @@ export default function ChatPage() {
               operatingMode={operatingMode}
               onModeChange={setOperatingMode}
             />
-            <p className="mt-2 text-center text-[11px] text-[var(--va-ink-muted)]">
-              Chatly can research, synthesize, and cite verified facts. Verify critical numbers.
-            </p>
           </div>
         </div>
       </div>
