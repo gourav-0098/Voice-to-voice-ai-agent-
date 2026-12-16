@@ -7,7 +7,7 @@ import { useTheme } from "next-themes";
 import { API_BASE } from "../config";
 import VisualizerCanvas, { VisualizerState } from "./components/VisualizerCanvas";
 import { ThemeModeSelect } from "./components/ThemeModeSelect";
-import { VoiceAuraHeader } from "../components/VoiceAuraHeader";
+import { AppShell } from "../components/AppShell";
 import "../styles/voice-aura.css";
 import "./tokens.css";
 import GroundingSourceDrawer, { GroundingDrawerData } from "./components/GroundingSourceDrawer";
@@ -2096,51 +2096,58 @@ export default function VoicePage() {
       {/* =====================================================
           APP SHELL
       ===================================================== */}
-      <div className="relative z-10 flex min-h-screen flex-col">
-        <VoiceAuraHeader
-          activeRoute="voice"
-          rightSlot={
-            <div className="flex items-center gap-1.5">
-              <div className={`hidden sm:flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${pipelineUi.chip}`}>
-                <span className="relative flex h-2 w-2">
-                  <span className={`relative inline-flex h-2 w-2 rounded-full ${pipelineUi.color}`} />
-                </span>
-                <span className="capitalize">{pipelineUi.label}</span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setIsDebateModalOpen(true)}
-                className="hidden sm:inline-flex items-center gap-1 rounded-xl border border-[var(--va-border)] bg-[var(--va-elevated)] px-2.5 py-1.5 text-xs font-semibold text-[var(--va-ink)] transition hover:opacity-80"
-                title="Launch AI vs AI Debate Arena"
-              >
-                <span>⚔️</span>
-                <span className="hidden lg:inline">Debate</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowShortcutsModal(true)}
-                className="hidden lg:inline-flex items-center gap-1 rounded-xl border border-[var(--va-border)] bg-[var(--va-elevated)] px-2.5 py-1.5 text-xs font-medium text-[var(--va-muted)] transition hover:text-[var(--va-ink)]"
-                title="Keyboard shortcuts"
-              >
-                <span>⌨️</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setMobileDrawerOpen(true)}
-                aria-label="Open settings"
-                className="inline-flex items-center gap-1 rounded-xl border border-[var(--va-border)] bg-[var(--va-surface)] px-2.5 py-1.5 text-xs font-semibold text-[var(--va-ink)] transition hover:bg-[var(--va-elevated)]"
-              >
-                <span>⚙️</span>
-                <span className="hidden sm:inline">Settings</span>
-              </button>
+      <AppShell
+        activeRoute="voice"
+        title={isPersonaMode ? "Voice Studio · Persona" : "Voice Studio · Research"}
+        subtitle={
+          isPersonaMode
+            ? "andhbhakt · AI character, one-sided by design"
+            : "Cascade STT, grounded evidence & spoken summary"
+        }
+        onNewConversation={clearHistory}
+        newConversationLabel="Clear session"
+        userInfo={currentUser}
+        dataMode={isPersonaMode ? "persona" : "research"}
+        headerActions={
+          <div className="flex items-center gap-1.5">
+            <div className={`hidden sm:flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${pipelineUi.chip}`}>
+              <span className="relative flex h-2 w-2">
+                <span className={`relative inline-flex h-2 w-2 rounded-full ${pipelineUi.color}`} />
+              </span>
+              <span className="capitalize">{pipelineUi.label}</span>
             </div>
-          }
-        />
 
-        <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-3 pb-6 pt-3 sm:px-6 sm:pt-4">
+            <button
+              type="button"
+              onClick={() => setIsDebateModalOpen(true)}
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-[var(--va-border)] bg-[var(--va-surface)] px-3 py-1.5 text-xs font-medium text-[var(--va-ink)] transition hover:bg-[var(--va-surface-muted)] cursor-pointer"
+              title="Launch AI vs AI Debate Arena"
+            >
+              <span>Debate</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowShortcutsModal(true)}
+              className="hidden lg:inline-flex items-center rounded-xl border border-[var(--va-border)] bg-[var(--va-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--va-ink-muted)] transition hover:text-[var(--va-ink)] cursor-pointer"
+              title="Keyboard shortcuts"
+              aria-label="Keyboard shortcuts"
+            >
+              <span>?</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMobileDrawerOpen(true)}
+              aria-label="Open settings"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--va-border)] bg-[var(--va-surface)] px-3 py-1.5 text-xs font-medium text-[var(--va-ink)] transition hover:bg-[var(--va-surface-muted)] cursor-pointer"
+            >
+              <span>Settings</span>
+            </button>
+          </div>
+        }
+      >
+        <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-3 pb-6 pt-3 sm:px-6 sm:pt-4">
           {/* ERROR ALERT */}
           {error && (
             <div className="rounded-2xl border border-red-500/30 bg-red-500/10 p-3.5 animate-in fade-in duration-200">
@@ -2166,9 +2173,7 @@ export default function VoicePage() {
               COMMAND DOCK — MODE, EFFORT, LANGUAGE, QUOTA
           ===================================================== */}
           <div
-            className={`mt-3 rounded-2xl border p-2 shadow-sm backdrop-blur-xl transition-colors ${
-              isDark ? "border-white/[0.08] bg-white/[0.03]" : "border-slate-200 bg-white/80"
-            }`}
+            className="va-card mt-3 p-2.5 transition-colors"
           >
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               {/* Operating Mode Buttons */}
@@ -2366,25 +2371,24 @@ export default function VoicePage() {
             ===================================================== */}
             {conversationMode !== "text-only" && (
               <section
-                className={`relative w-full overflow-hidden rounded-3xl border shadow-sm transition-colors ${
-                  isDark ? "border-white/[0.08] bg-white/[0.025]" : "border-slate-200 bg-white/85"
-                } ${isSplitView ? "mx-auto max-w-2xl lg:mx-0 lg:max-w-none" : "mx-auto max-w-2xl"}`}
+                className={`va-card relative w-full overflow-hidden transition-colors ${
+                  isSplitView ? "mx-auto max-w-2xl lg:mx-0 lg:max-w-none" : "mx-auto max-w-2xl"
+                }`}
               >
-                <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-                  <div className={`absolute -top-28 left-1/2 h-64 w-64 -translate-x-1/2 rounded-full blur-3xl ${isDark ? "bg-emerald-500/10" : "bg-emerald-400/15"}`} />
-                  <div className={`absolute -bottom-24 right-0 h-56 w-56 rounded-full blur-3xl ${isDark ? "bg-cyan-500/10" : "bg-cyan-400/10"}`} />
-                </div>
+                <div aria-hidden className="va-backdrop-dots pointer-events-none absolute inset-0 opacity-35" />
 
                 <div className="relative z-10 flex flex-col p-4 sm:p-6">
                   {/* Stage header */}
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em] ${pipelineUi.chip}`}>
                         <span className={`h-1.5 w-1.5 rounded-full ${pipelineUi.color}`} />
                         {pipelineUi.label}
                       </span>
-                      <span className="hidden truncate text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-zinc-400 sm:inline">
-                        {activePersonaMeta.icon} {activePersonaMeta.label}
+                      <span className="truncate text-[10px] font-medium uppercase tracking-wider text-[var(--va-ink-muted)]">
+                        {isPersonaMode
+                          ? `${activePersonaMeta.label} · AI character, one-sided by design`
+                          : activePersonaMeta.label}
                       </span>
                     </div>
                     <button
@@ -2436,8 +2440,8 @@ export default function VoicePage() {
 
                   {/* Status copy */}
                   <div className="text-center">
-                    <p className={`shimmer-text text-sm font-semibold sm:text-base ${isDark ? "text-zinc-100" : "text-slate-900"}`}>{pipelineUi.headline}</p>
-                    <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-slate-500 dark:text-zinc-400">{pipelineUi.hint}</p>
+                    <p className="va-serif text-base font-semibold text-[var(--va-ink)] sm:text-lg">{pipelineUi.headline}</p>
+                    <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-[var(--va-ink-muted)]">{pipelineUi.hint}</p>
                   </div>
 
                   {/* Primary controls */}
@@ -2446,16 +2450,14 @@ export default function VoicePage() {
                       type="button"
                       disabled={!isStarted}
                       onClick={toggleListening}
-                      className={`w-full touch-manipulation select-none rounded-2xl px-6 py-3.5 text-sm font-semibold shadow-lg transition-all duration-150 active:scale-[0.97] sm:w-auto sm:rounded-full ${
+                      className={`w-full touch-manipulation select-none rounded-2xl px-6 py-3.5 text-sm font-semibold transition-all duration-150 active:scale-[0.97] sm:w-auto sm:rounded-full cursor-pointer ${
                         !isStarted
-                          ? "cursor-not-allowed border border-slate-200 bg-slate-100 text-slate-500 opacity-60 dark:border-white/5 dark:bg-white/5 dark:text-zinc-600"
+                          ? "cursor-not-allowed border border-[var(--va-border)] bg-[var(--va-surface-muted)] text-[var(--va-ink-muted)] opacity-60"
                           : effectiveListening
-                          ? "border border-rose-500 bg-rose-600 text-white shadow-rose-600/30 hover:bg-rose-700"
+                          ? "border border-rose-500 bg-rose-600 text-white shadow-sm hover:bg-rose-700"
                           : effectiveAiSpeaking
                           ? "border border-amber-500/50 bg-amber-500/15 text-amber-700 hover:bg-amber-500/25 dark:text-amber-300"
-                          : isDark
-                          ? "bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 text-black shadow-emerald-500/20 hover:brightness-110"
-                          : "bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-emerald-600/25 hover:brightness-110"
+                          : "va-btn-primary shadow-sm"
                       }`}
                     >
                       <span className="flex items-center justify-center gap-2">
@@ -2557,19 +2559,19 @@ export default function VoicePage() {
             {conversationMode !== "voice-only" && (
               <section className={`flex w-full min-w-0 flex-col ${isSplitView ? "mx-auto max-w-3xl lg:mx-0 lg:max-w-none" : "mx-auto max-w-3xl"}`}>
                 <div
-                  className={`flex flex-col overflow-hidden rounded-3xl border shadow-sm transition-colors ${
-                    isDark ? "border-white/[0.08] bg-white/[0.02]" : "border-slate-200 bg-white/85"
-                  }`}
+                  className="va-card flex flex-col overflow-hidden transition-colors"
                 >
                   {/* Panel header */}
-                  <div className={`flex items-center justify-between gap-2 border-b px-3.5 py-2.5 ${isDark ? "border-white/[0.07]" : "border-slate-100"}`}>
+                  <div className="flex items-center justify-between gap-2 border-b border-[var(--va-border)] px-4 py-3">
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-sm dark:border-white/10 dark:bg-white/5">
-                        💬
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--va-border)] bg-[var(--va-surface-muted)] text-xs font-semibold text-[var(--va-ink)]">
+                        {isResearchMode ? "R" : "P"}
                       </span>
                       <div className="min-w-0">
-                        <p className={`text-xs font-bold ${isDark ? "text-white" : "text-slate-900"}`}>Conversation</p>
-                        <p className="truncate text-[10px] text-slate-500 dark:text-zinc-400">
+                        <p className="va-serif text-sm font-semibold text-[var(--va-ink)]">
+                          {isResearchMode ? "Research Report & Sources" : "Conversation Transcript"}
+                        </p>
+                        <p className="truncate text-[11px] text-[var(--va-ink-muted)]">
                           {messages.length === 0 ? "No messages yet" : `${messages.length} message${messages.length === 1 ? "" : "s"}`}
                           {isAiSpeaking ? " · speaking" : pipelineState === "synthesizing" ? " · thinking" : ""}
                         </p>
@@ -2931,19 +2933,21 @@ export default function VoicePage() {
           </div>
 
           {/* Footer */}
-          <footer className="mt-auto pt-6 text-center text-[10px] text-slate-500 dark:text-zinc-400">
+          <footer className="mt-auto pt-6 text-center text-[10px] text-[var(--va-ink-muted)]">
             <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
-              <span className="inline-flex items-center gap-1"><span className="h-1 w-1 rounded-full bg-emerald-500" /> {activeModel}</span>
-              <span className="text-slate-300 dark:text-zinc-700">·</span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--va-accent)]" /> {activeModel}
+              </span>
+              <span>·</span>
               <span>{activeVoiceMeta.label.replace(/^[^A-Za-z0-9]+/, "")}</span>
-              <span className="text-slate-300 dark:text-zinc-700">·</span>
+              <span>·</span>
               <span className="capitalize">{activePersonaMeta.label}</span>
-              <span className="text-slate-300 dark:text-zinc-700">·</span>
+              <span>·</span>
               <span>{handsFree ? "Hands-free loop" : "Push-to-talk"}</span>
             </div>
           </footer>
-        </main>
-      </div>
+        </div>
+      </AppShell>
 
       {/* Clickable Grounding Source Sliding Drawer */}
       <GroundingSourceDrawer
