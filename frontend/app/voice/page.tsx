@@ -1999,12 +1999,17 @@ export default function VoicePage() {
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {`${isPersonaMode ? "Persona" : "Research"} mode · ${pipelineUi.label}: ${pipelineUi.headline}`}
       </div>
-      {/* Ambient aurora background */}
-      <div aria-hidden className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
-        <div className={`ambient-blob absolute -top-40 left-[8%] h-[520px] w-[520px] rounded-full blur-[140px] ${isDark ? "bg-emerald-500/12" : "bg-emerald-400/15"}`} />
-        <div className={`ambient-blob absolute top-[16%] right-[-12%] h-[480px] w-[480px] rounded-full blur-[150px] ${isDark ? "bg-cyan-500/10" : "bg-cyan-400/12"}`} style={{ animationDelay: "-6s" }} />
-        <div className={`ambient-blob absolute bottom-[-12%] left-[32%] h-[440px] w-[440px] rounded-full blur-[150px] ${isDark ? "bg-amber-500/8" : "bg-amber-300/12"}`} style={{ animationDelay: "-12s" }} />
-      </div>
+      {/* Subtle Voice Aura backdrop (no neon aurora blobs) */}
+      <div
+        aria-hidden
+        className="pointer-events-none fixed inset-0 z-0 overflow-hidden opacity-40"
+        style={{
+          backgroundImage: isDark
+            ? "radial-gradient(rgba(56,189,248,0.14) 1px, transparent 1px)"
+            : "radial-gradient(rgba(17,24,39,0.12) 1px, transparent 1px)",
+          backgroundSize: "14px 14px",
+        }}
+      />
 
       {/* =====================================================
           LOGIN REQUIRED MODAL

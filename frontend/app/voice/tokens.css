@@ -1,5 +1,4 @@
-/* Centralized Chatly Voice Studio Design Tokens (Phase 2)
-   Aligned with /login and /signup Voice Aura studio palette.
+/* Centralized Chatly Voice Studio Design Tokens (Voice Aura /login + /signup aesthetic)
    Theme (light/dark) and Mode (persona/research) are strictly independent. */
 
 .voice-studio {
@@ -12,10 +11,12 @@
 .voice-studio[data-theme="light"] {
   --chatly-canvas: #f6f6f7;
   --chatly-surface: #ffffff;
-  --chatly-elevated: #eef0f4;
+  --chatly-elevated: #f1f3f5;
   --chatly-ink: #111827;
   --chatly-muted: #475569;
   --chatly-border: #e5e7eb;
+  --chatly-cta-bg: #000000;
+  --chatly-cta-ink: #ffffff;
 }
 
 .voice-studio[data-theme="dark"] {
@@ -25,6 +26,8 @@
   --chatly-ink: #ffffff;
   --chatly-muted: #94a3b8;
   --chatly-border: #272e3f;
+  --chatly-cta-bg: #ffffff;
+  --chatly-cta-ink: #11141c;
 }
 
 /* Mode accents (independent of theme, WCAG AA >= 4.5:1 verified) */

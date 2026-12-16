@@ -16,7 +16,7 @@ export function ThemeModeSelect({ className = "" }: { className?: string }) {
   if (!mounted) {
     return (
       <div
-        className={`h-9 w-28 rounded-xl border border-[var(--chatly-border)] bg-[var(--chatly-elevated)] animate-pulse ${className}`}
+        className={`h-8 w-24 sm:h-9 sm:w-28 rounded-xl border border-[var(--chatly-border)] bg-[var(--chatly-elevated)] animate-pulse ${className}`}
       />
     );
   }
@@ -27,7 +27,7 @@ export function ThemeModeSelect({ className = "" }: { className?: string }) {
     <div
       role="group"
       aria-label="Theme preference"
-      className={`inline-flex items-center rounded-xl border border-[var(--chatly-border)] bg-[var(--chatly-elevated)] p-0.5 text-[11px] font-semibold ${className}`}
+      className={`inline-flex items-center rounded-xl border border-[var(--chatly-border)] bg-[var(--chatly-surface)] p-0.5 text-[10px] sm:text-[11px] font-semibold shadow-xs ${className}`}
     >
       {THEME_OPTIONS.map((opt) => {
         const isSelected = active === opt;
@@ -37,13 +37,13 @@ export function ThemeModeSelect({ className = "" }: { className?: string }) {
             type="button"
             onClick={() => setTheme(opt)}
             aria-pressed={isSelected}
-            className={`rounded-lg px-2 py-1 capitalize transition cursor-pointer ${
+            className={`rounded-lg px-1.5 py-1 sm:px-2 capitalize transition cursor-pointer ${
               isSelected
-                ? "bg-[var(--chatly-accent)] text-[var(--chatly-on-accent)]"
+                ? "bg-[var(--chatly-cta-bg)] text-[var(--chatly-cta-ink)]"
                 : "text-[var(--chatly-muted)] hover:text-[var(--chatly-ink)]"
             }`}
           >
-            {opt}
+            {opt === "system" ? "Auto" : opt}
           </button>
         );
       })}
