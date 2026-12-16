@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { API_BASE } from "../config";
 import { useTheme } from "next-themes";
-import { VoiceAuraHeader } from "../components/VoiceAuraHeader";
+import { AppShell } from "../components/AppShell";
 import "../styles/voice-aura.css";
 
 interface AdminMetrics {
@@ -242,29 +242,25 @@ export default function AdminDashboard() {
   }
 
   return (
-    <main
-      data-theme={isDark ? "dark" : "light"}
-      className="va-shell va-backdrop-dots min-h-screen bg-[var(--va-canvas)] text-[var(--va-ink)] flex flex-col relative overflow-x-hidden transition-colors duration-200"
+    <AppShell
+      activeRoute="admin"
+      title="Admin Console"
+      subtitle="Platform telemetry, reasoning engine routing & user quotas"
+      headerActions={
+        <button
+          onClick={handleLogout}
+          className="rounded-xl border border-[var(--va-border)] bg-[var(--va-surface)] px-3 py-1.5 text-xs font-medium text-[var(--va-ink-muted)] hover:text-red-500 transition cursor-pointer"
+        >
+          Sign out
+        </button>
+      }
     >
-      <VoiceAuraHeader
-        activeRoute="admin"
-        rightSlot={
-          <button
-            onClick={handleLogout}
-            className="rounded-xl border border-[var(--va-border)] bg-[var(--va-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--va-muted)] hover:text-red-500 transition cursor-pointer"
-          >
-            Sign out
-          </button>
-        }
-      />
-
-      {/* ADMIN CONTENT */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-10 w-full flex-1 relative z-10 space-y-6 sm:space-y-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 w-full space-y-6 sm:space-y-8">
         {/* BANNER NOTIFICATION */}
         {actionMessage && (
-          <div className="rounded-2xl border border-amber-500/40 bg-amber-500/15 p-3.5 sm:p-4 text-xs font-semibold text-amber-200 animate-in fade-in duration-150 flex items-center justify-between">
+          <div className="rounded-2xl border border-[var(--va-accent)]/30 bg-[var(--va-accent)]/10 p-3.5 sm:p-4 text-xs font-semibold text-[var(--va-ink)] animate-in fade-in duration-150 flex items-center justify-between">
             <span>{actionMessage}</span>
-            <button onClick={() => setActionMessage(null)} className="text-zinc-400 hover:text-white ml-2">
+            <button onClick={() => setActionMessage(null)} className="text-[var(--va-ink-muted)] hover:text-[var(--va-ink)] ml-2 cursor-pointer">
               ✕
             </button>
           </div>
@@ -273,7 +269,7 @@ export default function AdminDashboard() {
         {/* METRICS CARDS GRID */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
           {/* TOTAL USERS */}
-          <div className="rounded-3xl border border-white/10 bg-zinc-950/70 p-5 sm:p-6 backdrop-blur-md">
+          <div className="va-card p-5 sm:p-6">
             <div className="flex items-center justify-between mb-3">
               <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
                 Registered Users
@@ -330,44 +326,43 @@ export default function AdminDashboard() {
         </div>
 
         {/* SYSTEM STATUS & MEMORY BAR */}
-        <div className="rounded-3xl border border-white/10 bg-white/[0.02] p-6 backdrop-blur-md flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-6 text-xs text-zinc-400">
+        <div className="va-card p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-6 text-xs text-[var(--va-ink-muted)]">
             <div className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-emerald-400" />
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
               <span>Core Database: Online</span>
             </div>
             <div className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-emerald-400" />
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
               <span>Conversational Intelligence Engine: Active</span>
             </div>
             <div className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-purple-400" />
+              <span className="h-2 w-2 rounded-full bg-[var(--va-accent)]" />
               <span>Semantic Vector Cloud: Online</span>
             </div>
           </div>
 
           <button
             onClick={fetchAdminData}
-            className="rounded-xl border border-white/10 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:text-white hover:bg-white/5 transition"
+            className="va-btn-secondary px-3.5 py-1.5 text-xs font-medium cursor-pointer"
           >
-            🔄 Refresh Data
+            Refresh Data
           </button>
         </div>
 
         {/* =====================================================
             LLM ENGINE & INTELLIGENCE CONTROLLER
         ===================================================== */}
-        <div className="rounded-3xl border border-white/10 bg-zinc-950/70 p-6 sm:p-8 backdrop-blur-xl relative overflow-hidden">
+        <div className="va-card p-6 sm:p-8 relative overflow-hidden">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
             <div>
               <div className="flex items-center gap-2.5">
-                <span className="text-xl">🧠</span>
-                <h2 className="text-xl font-bold tracking-tight">Primary LLM Reasoning Engine</h2>
-                <span className="rounded-full bg-emerald-500/20 border border-emerald-500/40 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300 uppercase">
+                <h2 className="va-serif text-xl font-semibold tracking-tight text-[var(--va-ink)]">Primary LLM Reasoning Engine</h2>
+                <span className="rounded-full bg-[var(--va-accent)]/15 border border-[var(--va-accent)]/30 px-2.5 py-0.5 text-[10px] font-bold text-[var(--va-accent)] uppercase">
                   ACTIVE: {llmConfig?.primaryModel?.toUpperCase() || "GEMINI"}
                 </span>
               </div>
-              <p className="mt-1 text-xs text-zinc-400">
+              <p className="mt-1 text-xs text-[var(--va-ink-muted)]">
                 Choose which model family serves as the primary reasoning engine for live voice speech, complex tasks, and multi-turn conversations.
               </p>
             </div>
@@ -513,11 +508,11 @@ export default function AdminDashboard() {
         </div>
 
         {/* USER MANAGEMENT SECTION */}
-        <div className="rounded-3xl border border-white/10 bg-zinc-950/70 p-8 backdrop-blur-xl">
+        <div className="va-card p-6 sm:p-8">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
             <div>
-              <h2 className="text-xl font-bold tracking-tight">User Management & Rate Limit Control</h2>
-              <p className="mt-1 text-xs text-zinc-400">
+              <h2 className="va-serif text-xl font-semibold tracking-tight text-[var(--va-ink)]">User Management &amp; Rate Limit Control</h2>
+              <p className="mt-1 text-xs text-[var(--va-ink-muted)]">
                 View all registered accounts, inspect live usage, and reset quotas or toggle admin roles.
               </p>
             </div>
@@ -528,7 +523,7 @@ export default function AdminDashboard() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search by name or email..."
-              className="w-full sm:w-72 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2 text-xs text-white placeholder:text-zinc-600 outline-none focus:border-amber-500/50"
+              className="w-full sm:w-72 rounded-xl border border-[var(--va-border)] bg-[var(--va-surface-muted)] px-4 py-2 text-xs text-[var(--va-ink)] placeholder:text-[var(--va-ink-muted)] outline-none focus:border-[var(--va-accent)]"
             />
           </div>
 
@@ -536,7 +531,7 @@ export default function AdminDashboard() {
           <div className="overflow-x-auto -mx-2 px-2 sm:mx-0 sm:px-0">
             <table className="min-w-[620px] w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-white/10 text-zinc-500 uppercase tracking-wider font-semibold">
+                <tr className="border-b border-[var(--va-border)] text-[var(--va-ink-muted)] uppercase tracking-wider font-semibold">
                   <th className="pb-3 pr-4">User</th>
                   <th className="pb-3 px-4">Role</th>
                   <th className="pb-3 px-4">Calls (Hour)</th>
@@ -545,35 +540,35 @@ export default function AdminDashboard() {
                   <th className="pb-3 pl-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/5">
+              <tbody className="divide-y divide-[var(--va-border)]">
                 {filteredUsers.map((u) => {
                   const isRootAdmin = u.email.toLowerCase() === "r19216871@gamil.com";
                   const isActionLoading = actionLoadingId === u.id;
 
                   return (
-                    <tr key={u.id} className="hover:bg-white/[0.02] transition">
+                    <tr key={u.id} className="hover:bg-[var(--va-surface-muted)]/60 transition">
                       <td className="py-4 pr-4">
-                        <p className="font-semibold text-white">{u.name}</p>
-                        <p className="text-zinc-500 text-[11px]">{u.email}</p>
+                        <p className="font-semibold text-[var(--va-ink)]">{u.name}</p>
+                        <p className="text-[var(--va-ink-muted)] text-[11px]">{u.email}</p>
                       </td>
 
                       <td className="py-4 px-4">
                         <span
                           className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
                             u.role === "admin"
-                              ? "bg-amber-500/20 text-amber-300 border border-amber-500/30"
-                              : "bg-white/5 text-zinc-400 border border-white/10"
+                              ? "bg-[var(--va-accent)]/15 text-[var(--va-accent)] border border-[var(--va-accent)]/30"
+                              : "bg-[var(--va-surface-muted)] text-[var(--va-ink-muted)] border border-[var(--va-border)]"
                           }`}
                         >
                           {u.role}
                         </span>
                       </td>
 
-                      <td className="py-4 px-4 text-zinc-300 font-mono">
+                      <td className="py-4 px-4 text-[var(--va-ink)] font-mono">
                         {u.callsLastHour} / 5
                       </td>
 
-                      <td className="py-4 px-4 text-zinc-300 font-mono">
+                      <td className="py-4 px-4 text-[var(--va-ink)] font-mono">
                         {u.callsLastDay} / 10
                       </td>
 
@@ -630,6 +625,6 @@ export default function AdminDashboard() {
           </div>
         </div>
       </div>
-    </main>
+    </AppShell>
   );
 }

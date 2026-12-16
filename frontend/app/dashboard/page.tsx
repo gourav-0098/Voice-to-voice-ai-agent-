@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { API_BASE } from "../config";
 import { useTheme } from "next-themes";
-import { VoiceAuraHeader } from "../components/VoiceAuraHeader";
+import { AppShell } from "../components/AppShell";
 import "../styles/voice-aura.css";
 
 interface UserProfile {
@@ -271,26 +271,23 @@ export default function UserDashboard() {
   const userAge = calculateAge(formData.dob);
 
   return (
-    <main
-      data-theme={isDark ? "dark" : "light"}
-      className="va-shell va-backdrop-dots min-h-screen bg-[var(--va-canvas)] text-[var(--va-ink)] flex flex-col relative overflow-x-hidden transition-colors duration-200"
+    <AppShell
+      activeRoute="dashboard"
+      title="Profile & Workspace"
+      subtitle="Manage your identity, voice preferences, and quota"
+      userInfo={user}
+      headerActions={
+        <button
+          onClick={handleLogout}
+          className="rounded-xl border border-[var(--va-border)] bg-[var(--va-surface)] px-3 py-1.5 text-xs font-medium text-[var(--va-ink-muted)] hover:text-red-500 transition cursor-pointer"
+        >
+          Sign out
+        </button>
+      }
     >
-      <VoiceAuraHeader
-        activeRoute="dashboard"
-        rightSlot={
-          <button
-            onClick={handleLogout}
-            className="rounded-xl border border-[var(--va-border)] bg-[var(--va-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--va-muted)] hover:text-red-500 transition cursor-pointer"
-          >
-            Sign out
-          </button>
-        }
-      />
-
-      {/* DASHBOARD CONTENT */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10 w-full flex-1 relative z-10 space-y-6 sm:space-y-8">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 w-full space-y-6 sm:space-y-8">
         {/* PROFILE HEADER HERO */}
-        <div className="rounded-3xl border border-slate-200 dark:border-white/10 bg-white dark:bg-gradient-to-tr dark:from-white/[0.04] dark:to-white/[0.01] p-5 sm:p-8 backdrop-blur-xl relative overflow-hidden shadow-xs dark:shadow-none">
+        <div className="va-card relative overflow-hidden p-5 sm:p-8">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="flex items-center gap-4 sm:gap-6">
               {/* Avatar with Click to Change */}
@@ -321,7 +318,7 @@ export default function UserDashboard() {
 
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-xl sm:text-2xl md:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+                  <h1 className="va-serif text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--va-ink)]">
                     {formData.name || user?.name || "User"}
                   </h1>
                   {isAdmin ? (
@@ -375,9 +372,9 @@ export default function UserDashboard() {
 
             <Link
               href="/voice"
-              className="w-full md:w-auto inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 text-white hover:bg-emerald-700 dark:bg-emerald-500 dark:text-black dark:hover:bg-emerald-400 px-6 py-3.5 text-sm font-semibold transition shadow-md shadow-emerald-600/20 active:scale-95"
+              className="va-btn-primary w-full md:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold"
             >
-              <span>🎙️ Start Speaking Now</span>
+              <span>Start Speaking Now</span>
               <span>→</span>
             </Link>
           </div>
@@ -739,22 +736,22 @@ export default function UserDashboard() {
           {/* VOICE CALL CARD */}
           <Link
             href="/voice"
-            className="group rounded-3xl border border-slate-200 bg-white p-6 hover:border-emerald-500 hover:shadow-md dark:border-white/10 dark:bg-white/[0.02] dark:hover:border-emerald-500/40 dark:hover:bg-emerald-500/[0.03] transition duration-200 backdrop-blur-md shadow-xs"
+            className="va-card group p-6 transition duration-200 hover:border-[var(--va-accent)]"
           >
             <div className="flex items-start justify-between">
-              <div className="h-12 w-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-2xl group-hover:scale-110 transition">
+              <div className="h-11 w-11 rounded-xl border border-[var(--va-border)] bg-[var(--va-surface-muted)] flex items-center justify-center text-lg">
                 🎙️
               </div>
-              <span className="text-xs text-slate-400 group-hover:text-emerald-600 dark:text-zinc-500 dark:group-hover:text-emerald-400 transition font-medium">
+              <span className="text-xs text-[var(--va-ink-muted)] group-hover:text-[var(--va-accent)] transition font-medium">
                 Launch →
               </span>
             </div>
 
-            <h3 className="mt-4 text-lg font-bold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-300 transition">
+            <h3 className="va-serif mt-4 text-lg font-semibold text-[var(--va-ink)] group-hover:text-[var(--va-accent)] transition">
               Voice-to-Voice AI
             </h3>
 
-            <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-zinc-400">
+            <p className="mt-1 text-xs leading-5 text-[var(--va-ink-muted)]">
               Real-time spoken dialogue with next-generation AI, personalized user profile context, studio-grade speech synthesis, and live transcription.
             </p>
           </Link>
@@ -762,27 +759,27 @@ export default function UserDashboard() {
           {/* TEXT CHAT CARD */}
           <Link
             href="/chat"
-            className="group rounded-3xl border border-slate-200 bg-white p-6 hover:border-sky-500 hover:shadow-md dark:border-white/10 dark:bg-white/[0.02] dark:hover:border-cyan-500/40 dark:hover:bg-cyan-500/[0.03] transition duration-200 backdrop-blur-md shadow-xs"
+            className="va-card group p-6 transition duration-200 hover:border-[var(--va-accent)]"
           >
             <div className="flex items-start justify-between">
-              <div className="h-12 w-12 rounded-2xl bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-2xl group-hover:scale-110 transition">
+              <div className="h-11 w-11 rounded-xl border border-[var(--va-border)] bg-[var(--va-surface-muted)] flex items-center justify-center text-lg">
                 💬
               </div>
-              <span className="text-xs text-slate-400 group-hover:text-sky-600 dark:text-zinc-500 dark:group-hover:text-cyan-400 transition font-medium">
+              <span className="text-xs text-[var(--va-ink-muted)] group-hover:text-[var(--va-accent)] transition font-medium">
                 Open Chat →
               </span>
             </div>
 
-            <h3 className="mt-4 text-lg font-bold text-slate-900 dark:text-white group-hover:text-sky-600 dark:group-hover:text-cyan-300 transition">
+            <h3 className="va-serif mt-4 text-lg font-semibold text-[var(--va-ink)] group-hover:text-[var(--va-accent)] transition">
               Text Conversations
             </h3>
 
-            <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-zinc-400">
+            <p className="mt-1 text-xs leading-5 text-[var(--va-ink-muted)]">
               Type questions, brainstorm code, and exchange long-form ideas with markdown formatting and conversation history.
             </p>
           </Link>
         </div>
       </div>
-    </main>
+    </AppShell>
   );
 }
