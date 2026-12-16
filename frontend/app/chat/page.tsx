@@ -4,7 +4,8 @@ import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useTheme } from "next-themes";
 import { API_BASE } from "../config";
-import { ThemeToggle } from "../components/ThemeToggle";
+import { VoiceAuraHeader } from "../components/VoiceAuraHeader";
+import "../styles/voice-aura.css";
 
 interface ChatMessage {
   id: string;
@@ -315,10 +316,22 @@ export default function ChatPage() {
 
   return (
     <main
-      className={`flex h-screen w-full transition-colors duration-200 overflow-hidden ${
-        isDark ? "bg-[#09090d] text-white" : "bg-slate-50 text-slate-900"
-      }`}
+      data-theme={isDark ? "dark" : "light"}
+      className="va-shell va-backdrop-dots flex flex-col h-screen w-full transition-colors duration-200 overflow-hidden bg-[var(--va-canvas)] text-[var(--va-ink)]"
     >
+      <VoiceAuraHeader
+        activeRoute="chat"
+        rightSlot={
+          <button
+            type="button"
+            onClick={handleNewChat}
+            className="va-btn-primary px-3 py-1.5 text-xs cursor-pointer"
+          >
+            + New Chat
+          </button>
+        }
+      />
+      <div className="flex flex-1 min-h-0 w-full overflow-hidden">
       {/* =========================================================
           LEFT SIDEBAR
           ========================================================= */}
@@ -331,17 +344,8 @@ export default function ChatPage() {
       >
         <div>
           {/* Brand Header */}
-          <div className="flex items-center justify-between mb-5 px-2">
-            <Link href="/" className="flex items-center gap-2.5 font-bold text-lg">
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-400 text-white shadow-md text-sm">
-                🎙️
-              </span>
-              <span>Chatly</span>
-              <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20">
-                AI
-              </span>
-            </Link>
-            <ThemeToggle />
+          <div className="flex items-center justify-between mb-4 px-2">
+            <span className="va-serif text-base font-semibold text-[var(--va-ink)]">Conversations</span>
           </div>
 
           {/* New Chat Button */}
@@ -626,7 +630,7 @@ export default function ChatPage() {
             <button
               type="submit"
               disabled={!inputMessage.trim() || isAiLoading}
-              className="cursor-pointer rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white dark:bg-white dark:text-black dark:hover:bg-zinc-200 px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-30 shadow-xs"
+              className="va-btn-primary cursor-pointer px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-30 shadow-xs"
             >
               {isAiLoading ? "..." : "Send ↑"}
             </button>
@@ -637,6 +641,7 @@ export default function ChatPage() {
           </p>
         </div>
       </section>
+      </div>
     </main>
   );
 }

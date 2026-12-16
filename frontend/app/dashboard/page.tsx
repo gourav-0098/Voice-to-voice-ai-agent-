@@ -4,7 +4,9 @@ import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { API_BASE } from "../config";
-import { ThemeToggle } from "../components/ThemeToggle";
+import { useTheme } from "next-themes";
+import { VoiceAuraHeader } from "../components/VoiceAuraHeader";
+import "../styles/voice-aura.css";
 
 interface UserProfile {
   id: string;
@@ -32,6 +34,8 @@ interface UserProfile {
 }
 
 export default function UserDashboard() {
+  const { resolvedTheme } = useTheme();
+  const isDark = resolvedTheme === "dark";
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -267,68 +271,21 @@ export default function UserDashboard() {
   const userAge = calculateAge(formData.dob);
 
   return (
-    <main className="min-h-screen bg-slate-50 dark:bg-[#07080a] text-slate-900 dark:text-white selection:bg-emerald-500 selection:text-white flex flex-col relative overflow-hidden transition-colors duration-200">
-      {/* Ambient background glows */}
-      <div className="absolute top-10 left-1/4 h-96 w-96 rounded-full bg-emerald-500/10 blur-[130px] pointer-events-none" />
-      <div className="absolute bottom-10 right-1/4 h-96 w-96 rounded-full bg-cyan-500/10 blur-[130px] pointer-events-none" />
-
-      {/* NAVBAR */}
-      <nav className="border-b border-slate-200 dark:border-white/10 bg-white/80 dark:bg-zinc-950/40 backdrop-blur-md sticky top-0 z-40 transition-colors">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 sm:py-0 sm:h-16 flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2 sm:gap-4">
-            <Link
-              href="/"
-              className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white hover:opacity-80 transition flex items-center gap-2"
-            >
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-tr from-emerald-500 to-teal-400 text-black text-xs font-bold shadow-xs">
-                🎙️
-              </span>
-              Chatly
-            </Link>
-            <span className="text-slate-300 dark:text-zinc-600">/</span>
-            <span className="text-xs sm:text-sm font-medium text-slate-600 dark:text-zinc-300">Account Dashboard</span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            <ThemeToggle />
-
-            {isAdmin && (
-              <Link
-                href="/admin"
-                className="flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-white/10 bg-slate-100/80 dark:bg-white/5 px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-medium text-slate-700 dark:text-zinc-300 shadow-xs hover:bg-slate-200/70 dark:hover:bg-white/10 transition"
-              >
-                <svg
-                  className="w-3.5 h-3.5 text-slate-500 dark:text-zinc-400"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                </svg>
-                <span>Admin</span>
-                <span className="text-slate-400 dark:text-zinc-500 text-[10px]">→</span>
-              </Link>
-            )}
-
-            <Link
-              href="/voice"
-              className="rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 dark:bg-white dark:text-black dark:hover:bg-zinc-200 px-3 sm:px-4 py-1.5 sm:py-2 text-xs font-semibold transition shadow-xs"
-            >
-              🎙️ Voice AI
-            </Link>
-
-            <button
-              onClick={handleLogout}
-              className="rounded-xl border border-slate-200 bg-white text-slate-700 hover:text-red-600 hover:border-red-200 dark:border-white/10 dark:bg-transparent dark:text-zinc-400 dark:hover:text-red-400 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-medium transition cursor-pointer shadow-xs dark:shadow-none"
-            >
-              Sign out
-            </button>
-          </div>
-        </div>
-      </nav>
+    <main
+      data-theme={isDark ? "dark" : "light"}
+      className="va-shell va-backdrop-dots min-h-screen bg-[var(--va-canvas)] text-[var(--va-ink)] flex flex-col relative overflow-x-hidden transition-colors duration-200"
+    >
+      <VoiceAuraHeader
+        activeRoute="dashboard"
+        rightSlot={
+          <button
+            onClick={handleLogout}
+            className="rounded-xl border border-[var(--va-border)] bg-[var(--va-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--va-muted)] hover:text-red-500 transition cursor-pointer"
+          >
+            Sign out
+          </button>
+        }
+      />
 
       {/* DASHBOARD CONTENT */}
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10 w-full flex-1 relative z-10 space-y-6 sm:space-y-8">

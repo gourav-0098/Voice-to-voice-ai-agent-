@@ -1,0 +1,82 @@
+/* Shared Voice Aura Design System (aligned with /login and /signup) */
+.va-shell {
+  --va-font-sans: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --va-font-serif: "Source Serif 4", Georgia, serif;
+  --va-font-mono: "JetBrains Mono", Consolas, monospace;
+  font-family: var(--va-font-sans);
+}
+
+.va-shell[data-theme="light"] {
+  --va-canvas: #f6f6f7;
+  --va-surface: #ffffff;
+  --va-elevated: #f1f3f5;
+  --va-ink: #111827;
+  --va-muted: #64748b;
+  --va-border: #e5e7eb;
+  --va-accent: #175cd3;
+  --va-accent-soft: rgba(23, 92, 211, 0.1);
+  --va-cta-bg: #000000;
+  --va-cta-ink: #ffffff;
+}
+
+.va-shell[data-theme="dark"] {
+  --va-canvas: #11141c;
+  --va-surface: #151923;
+  --va-elevated: #1e2230;
+  --va-ink: #ffffff;
+  --va-muted: #94a3b8;
+  --va-border: rgba(255, 255, 255, 0.08);
+  --va-accent: #38bdf8;
+  --va-accent-soft: rgba(56, 189, 248, 0.14);
+  --va-cta-bg: #ffffff;
+  --va-cta-ink: #11141c;
+}
+
+.va-backdrop-dots {
+  background-image: radial-gradient(rgba(17, 24, 39, 0.1) 1px, transparent 1px);
+  background-size: 14px 14px;
+}
+
+[data-theme="dark"] .va-backdrop-dots {
+  background-image: radial-gradient(rgba(56, 189, 248, 0.14) 1px, transparent 1px);
+}
+
+.va-serif {
+  font-family: var(--va-font-serif);
+}
+
+.va-mono {
+  font-family: var(--va-font-mono);
+}
+
+.va-card {
+  background-color: var(--va-surface);
+  border: 1px solid var(--va-border);
+  border-radius: 24px;
+  box-shadow: 0 16px 40px -15px rgba(0, 0, 0, 0.06);
+}
+
+.va-btn-primary {
+  background-color: var(--va-cta-bg);
+  color: var(--va-cta-ink);
+  border-radius: 14px;
+  font-weight: 600;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.va-btn-primary:hover {
+  opacity: 0.9;
+}
+
+.va-shell :is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--va-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .va-shell * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

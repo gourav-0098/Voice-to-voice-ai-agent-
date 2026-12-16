@@ -7,6 +7,8 @@ import { useTheme } from "next-themes";
 import { API_BASE } from "../config";
 import VisualizerCanvas, { VisualizerState } from "./components/VisualizerCanvas";
 import { ThemeModeSelect } from "./components/ThemeModeSelect";
+import { VoiceAuraHeader } from "../components/VoiceAuraHeader";
+import "../styles/voice-aura.css";
 import "./tokens.css";
 import GroundingSourceDrawer, { GroundingDrawerData } from "./components/GroundingSourceDrawer";
 import DebateArenaModal from "./components/DebateArenaModal";
@@ -1994,7 +1996,7 @@ export default function VoicePage() {
     <div
       data-theme={isDark ? "dark" : "light"}
       data-mode={isPersonaMode ? "persona" : "research"}
-      className="voice-studio relative min-h-screen flex flex-col overflow-x-hidden transition-colors duration-300 bg-[var(--chatly-canvas)] text-[var(--chatly-ink)]"
+      className="voice-studio va-shell relative min-h-screen flex flex-col overflow-x-hidden transition-colors duration-300 bg-[var(--chatly-canvas)] text-[var(--chatly-ink)]"
     >
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {`${isPersonaMode ? "Persona" : "Research"} mode · ${pipelineUi.label}: ${pipelineUi.headline}`}
@@ -2095,69 +2097,48 @@ export default function VoicePage() {
           APP SHELL
       ===================================================== */}
       <div className="relative z-10 flex min-h-screen flex-col">
-        <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/75 backdrop-blur-xl transition-colors dark:border-white/[0.08] dark:bg-[#07080a]/75">
-          <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-            {/* Brand */}
-            <Link href="/" className="group flex items-center gap-2.5">
-              <span className="relative flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-tr from-emerald-500 via-teal-400 to-cyan-400 text-white shadow-lg shadow-emerald-500/25 transition-transform group-hover:scale-105">
-                <span className="text-lg">🎙️</span>
-                <span className="absolute inset-0 rounded-2xl ring-1 ring-inset ring-white/25" />
-              </span>
-              <span className="flex flex-col leading-none">
-                <span className="text-base font-extrabold tracking-tight text-slate-900 dark:text-white">Chatly</span>
-                <span className="mt-1 text-[9px] font-bold uppercase tracking-[0.18em] text-emerald-600 dark:text-emerald-400">Voice Studio</span>
-              </span>
-            </Link>
-
-            {/* Actions */}
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <div className={`flex items-center gap-2 rounded-full border px-2.5 py-1.5 text-[11px] font-semibold sm:px-3 ${pipelineUi.chip}`}>
+        <VoiceAuraHeader
+          activeRoute="voice"
+          rightSlot={
+            <div className="flex items-center gap-1.5">
+              <div className={`hidden sm:flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${pipelineUi.chip}`}>
                 <span className="relative flex h-2 w-2">
-                  <span className={`absolute inline-flex h-full w-full rounded-full opacity-60 ${pipelineUi.color} ${pipelineState !== "idle" ? "animate-ping" : ""}`} />
                   <span className={`relative inline-flex h-2 w-2 rounded-full ${pipelineUi.color}`} />
                 </span>
-                <span className="hidden capitalize sm:inline">{pipelineUi.label}</span>
-              </div>
-
-              {/* Explicit Mode Header Badge */}
-              <div className={`hidden sm:inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[11px] font-semibold transition ${isPersonaMode ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:border-emerald-400/30 dark:bg-emerald-400/10 dark:text-emerald-300" : "border-blue-500/30 bg-blue-500/10 text-blue-700 dark:border-blue-400/30 dark:bg-blue-400/10 dark:text-blue-300"}`}>
-                <span>{isPersonaMode ? "⚡ Gemini Live (Persona)" : "🔬 Research Mode (Cascade)"}</span>
+                <span className="capitalize">{pipelineUi.label}</span>
               </div>
 
               <button
                 type="button"
                 onClick={() => setIsDebateModalOpen(true)}
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-700 shadow-xs transition hover:bg-amber-500/20 active:scale-95 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-300 dark:hover:bg-amber-400/20"
+                className="hidden sm:inline-flex items-center gap-1 rounded-xl border border-[var(--va-border)] bg-[var(--va-elevated)] px-2.5 py-1.5 text-xs font-semibold text-[var(--va-ink)] transition hover:opacity-80"
                 title="Launch AI vs AI Debate Arena"
               >
                 <span>⚔️</span>
-                <span className="hidden md:inline">Debate Arena</span>
+                <span className="hidden lg:inline">Debate</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setShowShortcutsModal(true)}
-                className="hidden lg:inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white/60 px-2.5 py-2 text-xs font-medium text-slate-600 transition hover:text-slate-900 active:scale-95 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400 dark:hover:text-white"
+                className="hidden lg:inline-flex items-center gap-1 rounded-xl border border-[var(--va-border)] bg-[var(--va-elevated)] px-2.5 py-1.5 text-xs font-medium text-[var(--va-muted)] transition hover:text-[var(--va-ink)]"
                 title="Keyboard shortcuts"
               >
                 <span>⌨️</span>
-                <span>Hotkeys</span>
               </button>
-
-              <ThemeModeSelect />
 
               <button
                 type="button"
                 onClick={() => setMobileDrawerOpen(true)}
                 aria-label="Open settings"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 shadow-xs transition hover:bg-slate-100 active:scale-95 dark:border-white/10 dark:bg-white/5 dark:text-white dark:hover:bg-white/10 sm:px-3"
+                className="inline-flex items-center gap-1 rounded-xl border border-[var(--va-border)] bg-[var(--va-surface)] px-2.5 py-1.5 text-xs font-semibold text-[var(--va-ink)] transition hover:bg-[var(--va-elevated)]"
               >
-                <span className="text-sm">⚙️</span>
+                <span>⚙️</span>
                 <span className="hidden sm:inline">Settings</span>
               </button>
             </div>
-          </div>
-        </header>
+          }
+        />
 
         <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-3 pb-6 pt-3 sm:px-6 sm:pt-4">
           {/* ERROR ALERT */}

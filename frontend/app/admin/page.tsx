@@ -4,6 +4,9 @@ import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { API_BASE } from "../config";
+import { useTheme } from "next-themes";
+import { VoiceAuraHeader } from "../components/VoiceAuraHeader";
+import "../styles/voice-aura.css";
 
 interface AdminMetrics {
   totalUsers: number;
@@ -53,6 +56,8 @@ interface LlmConfig {
 }
 
 export default function AdminDashboard() {
+  const { resolvedTheme } = useTheme();
+  const isDark = resolvedTheme === "dark";
   const router = useRouter();
   const [metrics, setMetrics] = useState<AdminMetrics | null>(null);
   const [users, setUsers] = useState<UserItem[]>([]);
@@ -237,51 +242,21 @@ export default function AdminDashboard() {
   }
 
   return (
-    <main className="min-h-screen bg-[#07080a] text-white selection:bg-amber-500 selection:text-black flex flex-col relative overflow-hidden">
-      {/* Background ambient gold lighting */}
-      <div className="absolute top-10 right-1/4 h-96 w-96 rounded-full bg-amber-500/10 blur-[140px] pointer-events-none" />
-      <div className="absolute bottom-10 left-1/4 h-96 w-96 rounded-full bg-cyan-500/10 blur-[140px] pointer-events-none" />
-
-      {/* NAVBAR */}
-      <nav className="border-b border-white/10 bg-zinc-950/40 backdrop-blur-md sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 sm:py-0 sm:h-16 flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2 sm:gap-4">
-            <Link href="/" className="text-lg sm:text-xl font-bold tracking-tight hover:opacity-80 transition">
-              Chatly
-            </Link>
-            <span className="text-zinc-600">/</span>
-            <div className="flex items-center gap-2">
-              <span className="text-xs sm:text-sm font-semibold text-amber-300">Admin</span>
-              <span className="rounded-full bg-amber-500/20 border border-amber-500/40 px-2 py-0.5 text-[9px] sm:text-[10px] font-bold text-amber-300 uppercase">
-                ROOT
-              </span>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            <Link
-              href="/dashboard"
-              className="text-xs font-medium text-zinc-400 hover:text-white px-2.5 py-1.5 rounded-xl border border-white/10 hover:border-white/20 transition"
-            >
-              Dashboard →
-            </Link>
-
-            <Link
-              href="/voice"
-              className="rounded-xl bg-white px-3 sm:px-4 py-1.5 sm:py-2 text-xs font-semibold text-black transition hover:bg-zinc-200 shadow-sm"
-            >
-              🎙️ Voice AI
-            </Link>
-
-            <button
-              onClick={handleLogout}
-              className="rounded-xl border border-white/10 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-medium text-zinc-400 hover:text-red-400 transition cursor-pointer"
-            >
-              Sign out
-            </button>
-          </div>
-        </div>
-      </nav>
+    <main
+      data-theme={isDark ? "dark" : "light"}
+      className="va-shell va-backdrop-dots min-h-screen bg-[var(--va-canvas)] text-[var(--va-ink)] flex flex-col relative overflow-x-hidden transition-colors duration-200"
+    >
+      <VoiceAuraHeader
+        activeRoute="admin"
+        rightSlot={
+          <button
+            onClick={handleLogout}
+            className="rounded-xl border border-[var(--va-border)] bg-[var(--va-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--va-muted)] hover:text-red-500 transition cursor-pointer"
+          >
+            Sign out
+          </button>
+        }
+      />
 
       {/* ADMIN CONTENT */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-10 w-full flex-1 relative z-10 space-y-6 sm:space-y-8">
