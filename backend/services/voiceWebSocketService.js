@@ -342,7 +342,8 @@ export function setupVoiceWebSocket(httpServer) {
             let streamedChunkCount = 0;
             let chunkTtsSource = "none";
             try {
-              const ttsTimeoutTimer = setTimeout(() => ttsAbortController.abort(), 12000);
+              const ttsOuterTimeoutMs = Math.max(8000, Number(process.env.TTS_OUTER_TIMEOUT_MS || 15000));
+              const ttsTimeoutTimer = setTimeout(() => ttsAbortController.abort(), ttsOuterTimeoutMs);
               try {
                 const sentencePromises = summarySentences.map((sentence) =>
                   deepgramTts.generateSpeech(sentence, activeVoiceModel, { signal: ttsSignal })

@@ -115,9 +115,12 @@ export class GeminiLiveVoiceSession extends EventEmitter {
 
     try {
       const personaKey = this.persona in PERSONAS ? this.persona : "conversational";
+      const isDebater = personaKey === "andhbhakt";
       return getSystemInstruction(personaKey, this.voiceName, {
+        mode: "PERSONA",
         isVoice: true,
-        intensityLevel: 1,
+        intensityLevel: isDebater ? 1 : 0,
+        intensityLabel: isDebater ? "POLITICAL_DISCUSSION" : "CASUAL_FRIEND",
       });
     } catch {
       return `You are Chatly, an intelligent voice AI companion. Respond naturally, concisely in 1-2 spoken sentences.`;

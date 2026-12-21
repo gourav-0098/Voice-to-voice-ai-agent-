@@ -75,6 +75,10 @@ export function setupGeminiLiveWebSocket(httpServer) {
     let authenticatedUser = null;
     let session = null;
     let initPromise = null;
+    let activePersona = null;
+    let activeLanguage = null;
+    let activeVoice = null;
+    let quotaChargedForSocket = false;
     let isInitialized = false;
     let guestId = "";
 
@@ -200,44 +204,62 @@ export function setupGeminiLiveWebSocket(httpServer) {
       closeSession();
     };
 
-    // Helper to initialize session
+    // Helper to initialize (or re-initialize on persona/language/voice switch) a session
     const initSession = async (config = {}) => {
-      if (session) return session;
+      const requestedPersona = typeof config.persona === "string" ? config.persona : null;
+      const requestedLanguage = typeof config.language === "string" ? config.language : null;
+      const requestedVoice = typeof config.voice === "string" ? config.voice : (typeof config.voiceModel === "string" ? config.voiceModel : null);
+
+      if (session) {
+        const personaChanged = Boolean(requestedPersona && requestedPersona !== activePersona);
+        const languageChanged = Boolean(requestedLanguage && requestedLanguage !== activeLanguage);
+        const voiceChanged = Boolean(requestedVoice && requestedVoice !== activeVoice);
+        if (!personaChanged && !languageChanged && !voiceChanged) {
+          return session;
+        }
+        console.log(
+          `🔄 [WS LIVE RE-INIT] Switching session persona ${activePersona} -> ${requestedPersona || activePersona}, lang ${activeLanguage} -> ${requestedLanguage || activeLanguage}, voice ${activeVoice} -> ${requestedVoice || activeVoice}`
+        );
+        closeSession();
+      }
       if (initPromise) return initPromise;
 
       initPromise = (async () => {
-        // 1. Quota Check
-        if (authenticatedUser) {
-          const adminEmails = (process.env.ADMIN_EMAILS || "").split(",").map(e => e.trim().toLowerCase());
-          const isAdmin = authenticatedUser.role === "admin" || (authenticatedUser.email && adminEmails.includes(authenticatedUser.email.toLowerCase()));
-          if (!isAdmin) {
-            try {
-              const quota = await authenticatedUser.checkAndRecordVoiceCall();
-              if (!quota.allowed) {
-                ws.send(JSON.stringify({
-                  type: "quota_exceeded",
-                  message: `Usage limit reached: ${quota.reason || quota.error || "Quota exceeded"}.`,
-                  quota,
-                }));
+        // 1. Quota Check (once per WebSocket connection so persona switches don't double-charge)
+        if (!quotaChargedForSocket) {
+          if (authenticatedUser) {
+            const adminEmails = (process.env.ADMIN_EMAILS || "").split(",").map(e => e.trim().toLowerCase());
+            const isAdmin = authenticatedUser.role === "admin" || (authenticatedUser.email && adminEmails.includes(authenticatedUser.email.toLowerCase()));
+            if (!isAdmin) {
+              try {
+                const quota = await authenticatedUser.checkAndRecordVoiceCall();
+                if (!quota.allowed) {
+                  ws.send(JSON.stringify({
+                    type: "quota_exceeded",
+                    message: `Usage limit reached: ${quota.reason || quota.error || "Quota exceeded"}.`,
+                    quota,
+                  }));
+                  return null;
+                }
+              } catch (qErr) {
+                console.error("⚠️ [WS LIVE QUOTA ERROR]:", qErr.message);
+                ws.send(JSON.stringify({ type: "error", message: "Quota verification temporarily unavailable." }));
                 return null;
               }
-            } catch (qErr) {
-              console.error("⚠️ [WS LIVE QUOTA ERROR]:", qErr.message);
-              ws.send(JSON.stringify({ type: "error", message: "Quota verification temporarily unavailable." }));
+            }
+          } else {
+            const guestIdentifier = getWsGuestIdentifier(req, guestId);
+            const quota = guestQuotaService.checkAndRecordGuestCall(guestIdentifier);
+            if (!quota.allowed) {
+              ws.send(JSON.stringify({
+                type: "quota_exceeded",
+                message: quota.error || "You have reached the maximum free guest turns. Please sign up or log in for full access.",
+                quota,
+              }));
               return null;
             }
           }
-        } else {
-          const guestIdentifier = getWsGuestIdentifier(req, guestId);
-          const quota = guestQuotaService.checkAndRecordGuestCall(guestIdentifier);
-          if (!quota.allowed) {
-            ws.send(JSON.stringify({
-              type: "quota_exceeded",
-              message: quota.error || "You have reached the maximum free guest turns. Please sign up or log in for full access.",
-              quota,
-            }));
-            return null;
-          }
+          quotaChargedForSocket = true;
         }
 
         // 2. Resolve Session Class
@@ -253,34 +275,47 @@ export function setupGeminiLiveWebSocket(httpServer) {
         const persona = typeof config.persona === "string" ? config.persona : "conversational";
         const language = typeof config.language === "string" ? config.language : "en";
         const voice = typeof config.voice === "string" ? config.voice : (typeof config.voiceModel === "string" ? config.voiceModel : "Aoede");
+        activePersona = persona;
+        activeLanguage = language;
+        activeVoice = voice;
 
         let usingEvents = false;
+        let sessionInstance = null;
+        const isCurrent = () => session === sessionInstance;
 
-        const sessionInstance = new SessionClass({
+        const onAudioChunkGuarded = (c, sr) => { if (isCurrent()) forwardAudioChunk(c, sr); };
+        const onOutputTranscriptGuarded = (t, f) => { if (isCurrent()) forwardOutputTranscript(t, f); };
+        const onInputTranscriptGuarded = (t, f) => { if (isCurrent()) forwardInputTranscript(t, f); };
+        const onInterruptedGuarded = () => { if (isCurrent()) forwardInterrupted(); };
+        const onTurnCompleteGuarded = (p) => { if (isCurrent()) forwardTurnComplete(p); };
+        const onErrorGuarded = (e) => { if (isCurrent()) forwardError(e); };
+        const onCloseGuarded = () => { if (isCurrent()) forwardClose(); };
+
+        sessionInstance = new SessionClass({
           persona,
           language,
           voice,
           voiceModel: voice,
           userId: authenticatedUser?._id,
           isGuest: !authenticatedUser,
-          onAudioChunk: (c, sr) => { if (!usingEvents) forwardAudioChunk(c, sr); },
-          onOutputTranscript: (t, f) => { if (!usingEvents) forwardOutputTranscript(t, f); },
-          onInputTranscript: (t, f) => { if (!usingEvents) forwardInputTranscript(t, f); },
-          onInterrupted: () => { if (!usingEvents) forwardInterrupted(); },
-          onTurnComplete: (p) => { if (!usingEvents) forwardTurnComplete(p); },
-          onError: (e) => { if (!usingEvents) forwardError(e); },
-          onClose: () => { if (!usingEvents) forwardClose(); },
+          onAudioChunk: (c, sr) => { if (!usingEvents) onAudioChunkGuarded(c, sr); },
+          onOutputTranscript: (t, f) => { if (!usingEvents) onOutputTranscriptGuarded(t, f); },
+          onInputTranscript: (t, f) => { if (!usingEvents) onInputTranscriptGuarded(t, f); },
+          onInterrupted: () => { if (!usingEvents) onInterruptedGuarded(); },
+          onTurnComplete: (p) => { if (!usingEvents) onTurnCompleteGuarded(p); },
+          onError: (e) => { if (!usingEvents) onErrorGuarded(e); },
+          onClose: () => { if (!usingEvents) onCloseGuarded(); },
         });
 
         if (typeof sessionInstance.on === "function") {
           usingEvents = true;
-          sessionInstance.on("audio_chunk", forwardAudioChunk);
-          sessionInstance.on("output_transcript", forwardOutputTranscript);
-          sessionInstance.on("input_transcript", forwardInputTranscript);
-          sessionInstance.on("interrupted", forwardInterrupted);
-          sessionInstance.on("turn_complete", forwardTurnComplete);
-          sessionInstance.on("error", forwardError);
-          sessionInstance.on("close", forwardClose);
+          sessionInstance.on("audio_chunk", onAudioChunkGuarded);
+          sessionInstance.on("output_transcript", onOutputTranscriptGuarded);
+          sessionInstance.on("input_transcript", onInputTranscriptGuarded);
+          sessionInstance.on("interrupted", onInterruptedGuarded);
+          sessionInstance.on("turn_complete", onTurnCompleteGuarded);
+          sessionInstance.on("error", onErrorGuarded);
+          sessionInstance.on("close", onCloseGuarded);
         }
 
         if (typeof sessionInstance.start === "function") {

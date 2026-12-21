@@ -62,7 +62,7 @@ export const PERSONAS = {
 
 export function getVoiceGender(voiceModel = "") {
   const model = String(voiceModel || "").toLowerCase();
-  const femaleKeywords = ["priya", "ritu", "swara", "asteria", "luna", "alexis", "female", "neerja"];
+  const femaleKeywords = ["priya", "ritu", "swara", "asteria", "luna", "alexis", "female", "neerja", "aoede", "kore", "leda"];
   if (femaleKeywords.some((k) => model.includes(k))) {
     return "female";
   }

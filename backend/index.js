@@ -152,10 +152,31 @@ app.get("/", (req, res) => {
   res.json(buildHealthPayload());
 });
 
-app.get("/health", async (req, res) => {
-  if (getMemoryHealthStatus().status === "unknown") {
-    await checkQdrantStartupHealth({ timeoutMs: 2500 }).catch(() => {});
+const MEMORY_HEALTH_TTL_MS = Math.max(30_000, Number(process.env.MEMORY_HEALTH_TTL_MS || 45_000));
+let memoryHealthInFlight = null;
+
+async function refreshMemoryHealthIfStale() {
+  const current = getMemoryHealthStatus();
+  const checkedAtMs = current.checkedAt ? Date.parse(current.checkedAt) : 0;
+  const isStale = !checkedAtMs || Number.isNaN(checkedAtMs) || Date.now() - checkedAtMs >= MEMORY_HEALTH_TTL_MS;
+
+  if (current.status !== "unknown" && !isStale) {
+    return current;
   }
+
+  if (!memoryHealthInFlight) {
+    memoryHealthInFlight = checkQdrantStartupHealth({ timeoutMs: 2500 })
+      .catch(() => {})
+      .finally(() => {
+        memoryHealthInFlight = null;
+      });
+  }
+  await memoryHealthInFlight;
+  return getMemoryHealthStatus();
+}
+
+app.get("/health", async (req, res) => {
+  await refreshMemoryHealthIfStale();
   res.json(buildHealthPayload());
 });
 
