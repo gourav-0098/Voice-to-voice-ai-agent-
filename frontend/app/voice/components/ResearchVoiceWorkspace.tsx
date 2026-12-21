@@ -175,10 +175,12 @@ export function ResearchVoiceWorkspace({
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${pipelineUi.chip}`}>
-                <span className={`h-1.5 w-1.5 rounded-full ${pipelineUi.color}`} />
-                {pipelineUi.label}
-              </span>
+              {pipelineState !== "idle" && (
+                <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${pipelineUi.chip}`}>
+                  <span className={`h-1.5 w-1.5 rounded-full ${pipelineUi.color}`} />
+                  {pipelineUi.label}
+                </span>
+              )}
               <span className="text-[11px] font-medium text-[var(--va-ink-muted)]">
                 Full report on screen · 2–3 sentence spoken summary
               </span>
@@ -284,18 +286,6 @@ export function ResearchVoiceWorkspace({
               <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-[var(--va-ink-muted)]">
                 Chatly runs multi-step web and fact-check verification, displays the full cited report here, and speaks a concise 2–3 sentence summary.
               </p>
-              <div className="mt-6 flex flex-wrap justify-center gap-2">
-                {quickPrompts.slice(0, 4).map((item, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => onSubmitText(item.prompt)}
-                    className="va-btn-secondary px-3.5 py-2 text-xs font-medium cursor-pointer"
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
             </div>
           )}
 

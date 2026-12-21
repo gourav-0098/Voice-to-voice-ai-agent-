@@ -68,7 +68,7 @@ export default function GroundingSourceDrawer({
         }`}>
           <div className="flex items-center gap-3">
             <span className="text-2xl select-none">
-              {isSaffron ? "🚩" : isFactCheck ? "⚖️" : "🧠"}
+              {isSaffron ? "S" : isFactCheck ? "F" : "R"}
             </span>
             <div>
               <h3 className="font-bold text-base tracking-tight">
@@ -147,7 +147,7 @@ export default function GroundingSourceDrawer({
                   isDark ? "bg-amber-500/10 border-amber-500/30 text-amber-200" : "bg-amber-50 border-amber-200 text-amber-900"
                 }`}>
                   <strong className="block text-amber-600 dark:text-amber-400 font-bold mb-1">
-                    🎯 Verified Grounded Rebuttal:
+                    Verified Grounded Rebuttal:
                   </strong>
                   {details.counterArgument}
                 </div>
@@ -159,7 +159,7 @@ export default function GroundingSourceDrawer({
                   isDark ? "bg-white/5 border-white/10 text-zinc-300" : "bg-slate-50 border-slate-200 text-slate-700"
                 }`}>
                   <strong className="block text-slate-900 dark:text-white font-bold mb-1">
-                    📊 Verified Hard Data & Metrics:
+                    Verified Hard Data & Metrics:
                   </strong>
                   {details.statsAndFacts}
                 </div>
@@ -171,7 +171,7 @@ export default function GroundingSourceDrawer({
                   isDark ? "bg-purple-500/10 border-purple-500/30 text-purple-200" : "bg-purple-50 border-purple-200 text-purple-900"
                 }`}>
                   <strong className="block text-purple-600 dark:text-purple-400 font-bold mb-1">
-                    🏛️ Historical Contrast / Pre-2014 Comparison:
+                    Historical Contrast / Pre-2014 Comparison:
                   </strong>
                   {details.whataboutism}
                 </div>
@@ -192,7 +192,7 @@ export default function GroundingSourceDrawer({
                   isDark ? "bg-cyan-500/10 border-cyan-500/30 text-cyan-200" : "bg-cyan-50 border-cyan-200 text-cyan-900"
                 }`}>
                   <strong className="block text-cyan-600 dark:text-cyan-400 font-bold mb-1">
-                    ⚖️ Independent Fact-Check Verdict:
+                    Independent Fact-Check Verdict:
                   </strong>
                   {details.factCheckSummary}
                 </div>
@@ -204,7 +204,7 @@ export default function GroundingSourceDrawer({
                   isDark ? "bg-white/5 border-white/10 text-zinc-300" : "bg-slate-50 border-slate-200 text-slate-700"
                 }`}>
                   <strong className="block text-slate-900 dark:text-white font-bold mb-1">
-                    🔍 Viral Context & Origin:
+                    Viral Context & Origin:
                   </strong>
                   {details.context}
                 </div>
@@ -236,7 +236,7 @@ export default function GroundingSourceDrawer({
                     </span>
                   </div>
                   <span className="text-sm select-none opacity-70 group-hover:opacity-100 group-hover:translate-x-0.5 transition">
-                    ↗️
+                    →
                   </span>
                 </a>
               ) : (

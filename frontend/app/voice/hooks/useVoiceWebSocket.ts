@@ -43,6 +43,8 @@ export function useVoiceWebSocket({
     if (typeof window === "undefined") return;
 
     let ws: WebSocket | null = null;
+    let isDisposed = false;
+    let wsUrl = "";
     try {
       const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
       let host = window.location.hostname + ":5000";
@@ -55,7 +57,7 @@ export function useVoiceWebSocket({
         return;
       }
 
-      const wsUrl = `${wsProto}//${host}/ws/voice`;
+      wsUrl = `${wsProto}//${host}/ws/voice`;
       ws = new WebSocket(wsUrl);
       voiceWsRef.current = ws;
 
@@ -180,23 +182,46 @@ export function useVoiceWebSocket({
         } catch (_) {}
       };
 
-      ws.onerror = (err) => {
+      ws.onerror = () => {
+        if (isDisposed) return;
         setIsAiLoading(false);
-        console.warn("WebSocket stream fallback to SSE active:", err);
+        console.warn("Voice WebSocket error — will fall back to SSE if socket closes:", {
+          url: wsUrl,
+          readyState: ws?.readyState,
+        });
       };
 
-      ws.onclose = () => {
+      ws.onclose = (event) => {
+        if (isDisposed) return;
         setIsAiLoading(false);
+        if (!event.wasClean && event.code !== 1000 && event.code !== 1001) {
+          console.warn("Voice WebSocket closed unexpectedly; SSE fallback active:", {
+            url: wsUrl,
+            code: event.code,
+            reason: event.reason || "(none)",
+            wasClean: event.wasClean,
+          });
+        }
       };
     } catch (err) {
       console.warn("Voice WebSocket init warning:", err);
     }
 
     return () => {
+      isDisposed = true;
       if (ws) {
+        ws.onopen = null;
+        ws.onmessage = null;
+        ws.onerror = null;
+        ws.onclose = null;
         try {
-          ws.close();
+          if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+            ws.close(1000, "component unmount");
+          }
         } catch (_) {}
+        if (voiceWsRef.current === ws) {
+          voiceWsRef.current = null;
+        }
       }
       audioQueueRef.current.stop();
     };

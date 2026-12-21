@@ -54,7 +54,7 @@ export const FactCheckHUD: React.FC<FactCheckHUDProps> = ({ data, onClose }) => 
         badge: "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border-emerald-500/30",
         bar: "bg-emerald-500",
         text: "text-emerald-700 dark:text-emerald-300",
-        icon: "✓",
+        icon: "",
       };
     }
     if (score >= 50) {
@@ -64,7 +64,7 @@ export const FactCheckHUD: React.FC<FactCheckHUDProps> = ({ data, onClose }) => 
         badge: "bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/30",
         bar: "bg-amber-500",
         text: "text-amber-700 dark:text-amber-300",
-        icon: "⚖️",
+        icon: "",
       };
     }
     return {
@@ -73,7 +73,7 @@ export const FactCheckHUD: React.FC<FactCheckHUDProps> = ({ data, onClose }) => 
       badge: "bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/30",
       bar: "bg-rose-500",
       text: "text-rose-700 dark:text-rose-300",
-      icon: "⚠️",
+      icon: "",
     };
   };
 
@@ -150,7 +150,7 @@ export const FactCheckHUD: React.FC<FactCheckHUDProps> = ({ data, onClose }) => 
                 className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30"
                 title={f.explanation}
               >
-                <span>⚠️</span>
+                <span>Warning</span>
                 <span>{f.label}</span>
               </span>
             ))}
@@ -165,7 +165,7 @@ export const FactCheckHUD: React.FC<FactCheckHUDProps> = ({ data, onClose }) => 
         {primaryCitation && primaryCitation.url && (
           <div className="pt-2 border-t border-slate-100 dark:border-white/5 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-xs">📜</span>
+              <span className="text-xs font-semibold">SRC</span>
               <span className="text-[11px] font-semibold text-slate-600 dark:text-zinc-300 truncate max-w-xs">
                 {primaryCitation.publisher || primaryCitation.title}
               </span>
@@ -184,7 +184,7 @@ export const FactCheckHUD: React.FC<FactCheckHUDProps> = ({ data, onClose }) => 
                 className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1 shrink-0"
               >
                 <span>View Source</span>
-                <span>↗</span>
+                <span></span>
               </a>
             ) : (
               <span className="text-[11px] text-slate-400 dark:text-zinc-500">
@@ -221,7 +221,7 @@ export const FactCheckHUD: React.FC<FactCheckHUDProps> = ({ data, onClose }) => 
                       rel="noopener noreferrer"
                       className="text-[10px] font-medium text-cyan-600 dark:text-cyan-400 hover:underline shrink-0"
                     >
-                      Audit Link ↗
+                      Audit Link
                     </a>
                   )}
                 </div>

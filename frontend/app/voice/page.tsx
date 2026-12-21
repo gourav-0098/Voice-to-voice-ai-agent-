@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
+import { AlertTriangle, ChevronDown, Keyboard, Lock, Mic, Radio, Search, SlidersHorizontal, X, Zap } from "lucide-react";
 import { API_BASE } from "../config";
 import VisualizerCanvas, { VisualizerState } from "./components/VisualizerCanvas";
 import { PersonaVoiceStage } from "./components/PersonaVoiceStage";
@@ -103,48 +104,48 @@ const getToolIndicatorMeta = (toolUsed?: ToolCallInfo | null) => {
       return {
         badgeText: "Searched the web",
         detailText: detail ? `"${detail}"` : null,
-        icon: "🌐",
+        icon: "",
       };
     case "get_weather":
       return {
         badgeText: "Checked live weather",
         detailText: detail ? `for ${detail}` : null,
-        icon: "🌤️",
+        icon: "",
       };
     case "scrape_web_page":
       return {
         badgeText: "Browsed webpage",
         detailText: detail ? `"${detail}"` : null,
-        icon: "📄",
+        icon: "",
       };
     case "get_current_time":
       return {
         badgeText: "Checked live clock",
         detailText: null,
-        icon: "🕒",
+        icon: "",
       };
     case "calculate_expression":
       return {
         badgeText: "Calculated result",
         detailText: detail ? `"${detail}"` : null,
-        icon: "🧮",
+        icon: "",
       };
     default:
       return {
         badgeText: "Used tool",
         detailText: null,
-        icon: "⚡",
+        icon: "",
       };
   }
 };
 
 const PERSONA_OPTIONS = [
-  { id: "conversational", label: "Conversational", desc: "Warm & Natural", icon: "🎙️" },
-  { id: "concise", label: "Ultra Concise", desc: "1-sentence direct answers", icon: "⚡" },
-  { id: "technical", label: "Tech Specialist", desc: "Architectural & precise", icon: "👨‍💻" },
-  { id: "tutor", label: "Patient Tutor", desc: "Analogies & easy explanations", icon: "🎓" },
-  { id: "rational", label: "Rationalist", desc: "Fact-checks & objective debate", icon: "⚖️" },
-  { id: "andhbhakt", label: "Saffron Debater", desc: "Hyper-nationalist & GraphRAG", icon: "🚩" },
+  { id: "conversational", label: "Conversational", desc: "Warm & Natural", icon: "" },
+  { id: "concise", label: "Ultra Concise", desc: "1-sentence direct answers", icon: "" },
+  { id: "technical", label: "Tech Specialist", desc: "Architectural & precise", icon: "" },
+  { id: "tutor", label: "Patient Tutor", desc: "Analogies & easy explanations", icon: "" },
+  { id: "rational", label: "Rationalist", desc: "Fact-checks & objective debate", icon: "" },
+  { id: "andhbhakt", label: "Saffron Debater", desc: "Hyper-nationalist & GraphRAG", icon: "" },
 ];
 
 export interface VoiceOption {
@@ -158,10 +159,10 @@ export interface VoiceOption {
 }
 
 const VOICE_OPTIONS: VoiceOption[] = [
-  // 🌐 Smart Automatic Voice Routing (Deepgram for English, Sarvam for Hindi/Hinglish)
+  // Smart Automatic Voice Routing (Deepgram for English, Sarvam for Hindi/Hinglish)
   {
     id: "auto",
-    label: "🌐 Auto-Adaptive (Smart Switch)",
+    label: "Auto-Adaptive (Smart Switch)",
     desc: "English -> Deepgram Flux | Hindi/Hinglish -> Sarvam Bulbul",
     lang: "all",
     provider: "Auto Engine",
@@ -169,10 +170,10 @@ const VOICE_OPTIONS: VoiceOption[] = [
     badge: "SMART AUTO",
   },
 
-  // 🇮🇳 Hindi / Hinglish Voices (Sarvam Bulbul SOTA + Edge Neural Backup)
+  // Hindi / Hinglish Voices (Sarvam Bulbul SOTA + Edge Neural Backup)
   {
     id: "sarvam-aditya",
-    label: "🇮🇳 Sarvam Aditya (Hindi Male 🔥)",
+    label: "Sarvam Aditya (Hindi Male)",
     desc: "SOTA Authentic Indian Inflection & Saffron Debater",
     lang: "hi",
     provider: "Sarvam Bulbul",
@@ -181,7 +182,7 @@ const VOICE_OPTIONS: VoiceOption[] = [
   },
   {
     id: "sarvam-shubh",
-    label: "🇮🇳 Sarvam Shubh (Hindi Male)",
+    label: "Sarvam Shubh (Hindi Male)",
     desc: "Authoritative & Clear Hindi News Cadence",
     lang: "hi",
     provider: "Sarvam Bulbul",
@@ -190,7 +191,7 @@ const VOICE_OPTIONS: VoiceOption[] = [
   },
   {
     id: "sarvam-ashutosh",
-    label: "🇮🇳 Sarvam Ashutosh (Hindi Male)",
+    label: "Sarvam Ashutosh (Hindi Male)",
     desc: "Deep, Confident & Powerful Debate Tone",
     lang: "hi",
     provider: "Sarvam Bulbul",
@@ -199,7 +200,7 @@ const VOICE_OPTIONS: VoiceOption[] = [
   },
   {
     id: "sarvam-priya",
-    label: "🇮🇳 Sarvam Priya (Hindi Female)",
+    label: "Sarvam Priya (Hindi Female)",
     desc: "Warm, Friendly & Natural Conversational Hindi",
     lang: "hi",
     provider: "Sarvam Bulbul",
@@ -208,7 +209,7 @@ const VOICE_OPTIONS: VoiceOption[] = [
   },
   {
     id: "sarvam-ritu",
-    label: "🇮🇳 Sarvam Ritu (Hindi Female)",
+    label: "Sarvam Ritu (Hindi Female)",
     desc: "Expressive & Conversational Hindi Female",
     lang: "hi",
     provider: "Sarvam Bulbul",
@@ -217,7 +218,7 @@ const VOICE_OPTIONS: VoiceOption[] = [
   },
   {
     id: "hi-IN-MadhurNeural",
-    label: "🇮🇳 Madhur (Edge Neural Male)",
+    label: "Madhur (Edge Neural Male)",
     desc: "Microsoft Edge Neural Hindi Backup (Free)",
     lang: "hi",
     provider: "Edge Neural",
@@ -226,7 +227,7 @@ const VOICE_OPTIONS: VoiceOption[] = [
   },
   {
     id: "hi-IN-SwaraNeural",
-    label: "🇮🇳 Swara (Edge Neural Female)",
+    label: "Swara (Edge Neural Female)",
     desc: "Microsoft Edge Neural Hindi Female (Free)",
     lang: "hi",
     provider: "Edge Neural",
@@ -379,6 +380,7 @@ export default function VoicePage() {
   const [selectedLanguage, setSelectedLanguage] = useState<"all" | "hi" | "en">("all");
   const [selectedVoice, setSelectedVoice] = useState<string>("sarvam-aditya");
   const [selectedPersona, setSelectedPersona] = useState<string>("conversational");
+  const [prefsHydrated, setPrefsHydrated] = useState(false);
   const [voiceMuted, setVoiceMuted] = useState(false);
   const [volume, setVolume] = useState<number>(1.0);
   const volumeRef = useRef<number>(1.0);
@@ -411,14 +413,7 @@ export default function VoicePage() {
   const [showShortcutsModal, setShowShortcutsModal] = useState<boolean>(false);
 
   // Curated Quick Debate & Deep Thinking Starter Prompts
-  const QUICK_DEBATE_PROMPTS = useMemo(() => [
-    { label: "🧠 GDP Deep Compare", prompt: "Compare India's GDP growth rate with China in 2025 and 2026 and calculate the percentage difference" },
-    { label: "🔍 Modi Father Research", prompt: "Who was Narendra Modi's father, what was his date of birth and background?" },
-    { label: "🚩 Article 370", prompt: "Explain why Article 370 abrogation was legally justified and constitutional." },
-    { label: "📈 Economic Record", prompt: "What is the true economic track record, GDP growth and poverty reduction under Modi?" },
-    { label: "⚡ Infrastructure", prompt: "How has Vande Bharat, UPI, and highway expansion transformed India?" },
-    { label: "⚖️ Uniform Civil Code", prompt: "Why is Uniform Civil Code necessary under Article 44 for gender equality?" },
-  ], []);
+  const QUICK_DEBATE_PROMPTS = useMemo(() => [] as Array<{ label: string; prompt: string }>, []);
 
   // Conversation history stream
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -563,14 +558,14 @@ export default function VoicePage() {
   const effectiveAiSpeaking = isPersonaMode ? geminiLive.isSpeaking : isAiSpeaking;
   const effectiveAiLoading = isPersonaMode ? geminiLive.isProcessing : isAiLoading;
 
-  // Sync mode connections
+  // Sync mode connections (wait for localStorage/URL prefs so /ws/live connects with the real saved persona)
   useEffect(() => {
-    if (isStarted && isPersonaMode) {
+    if (prefsHydrated && isStarted && isPersonaMode) {
       geminiLive.connect();
     } else if (!isPersonaMode) {
       geminiLive.stopRecording();
     }
-  }, [isStarted, isPersonaMode, geminiLive]);
+  }, [prefsHydrated, isStarted, isPersonaMode, geminiLive]);
 
   // User speech accumulation & silence debouncing refs
   const silenceTimeoutRef = useRef<any>(null);
@@ -725,13 +720,20 @@ export default function VoicePage() {
   // Preferences synchronization (runs after hydration to avoid SSR mismatches)
   useEffect(() => {
     if (typeof window !== "undefined") {
-      const savedOperatingMode = localStorage.getItem("chatly_operating_mode");
-      if (savedOperatingMode === "PERSONA" || savedOperatingMode === "FAST") {
+      const urlMode = new URLSearchParams(window.location.search).get("mode")?.toLowerCase();
+      if (urlMode === "research" || urlMode === "search" || urlMode === "thinking") {
+        setOperatingMode("RESEARCH");
+      } else if (urlMode === "persona" || urlMode === "fast") {
         setOperatingMode("PERSONA");
-      } else if (savedOperatingMode === "RESEARCH" || savedOperatingMode === "SEARCH" || savedOperatingMode === "THINKING") {
-        setOperatingMode("RESEARCH");
-      } else if (localStorage.getItem("chatly_thinking_mode") === "true") {
-        setOperatingMode("RESEARCH");
+      } else {
+        const savedOperatingMode = localStorage.getItem("chatly_operating_mode");
+        if (savedOperatingMode === "PERSONA" || savedOperatingMode === "FAST") {
+          setOperatingMode("PERSONA");
+        } else if (savedOperatingMode === "RESEARCH" || savedOperatingMode === "SEARCH" || savedOperatingMode === "THINKING") {
+          setOperatingMode("RESEARCH");
+        } else if (localStorage.getItem("chatly_thinking_mode") === "true") {
+          setOperatingMode("RESEARCH");
+        }
       }
       const savedEffort = localStorage.getItem("chatly_effort_level");
       if (savedEffort === "LOW" || savedEffort === "MEDIUM" || savedEffort === "HIGH" || savedEffort === "MAX") {
@@ -767,6 +769,7 @@ export default function VoicePage() {
           }
         }
       }
+      setPrefsHydrated(true);
     }
   }, []);
 
@@ -1986,7 +1989,7 @@ export default function VoicePage() {
       color: "bg-emerald-500",
       chip: "border-[var(--va-border)] bg-[var(--va-surface)] text-[var(--va-ink-muted)]",
       headline: "Ready when you are",
-      hint: "Tap Start speaking or hold Space to begin.",
+      hint: "Tap Start speaking to begin.",
     },
     connecting: {
       label: "Connecting",
@@ -2088,20 +2091,7 @@ export default function VoicePage() {
       ? { gradient: "from-amber-500/80 via-orange-500/70 to-rose-500/60", glow: "shadow-[0_0_60px_-18px_rgba(245,158,11,0.55)]" }
       : { gradient: "from-emerald-500/90 via-teal-400/80 to-cyan-400/70", glow: "shadow-[0_0_60px_-18px_rgba(16,185,129,0.55)]" };
 
-  const orbEmoji =
-    pipelineState === "listening"
-      ? "🔴"
-      : pipelineState === "speaking"
-      ? isSaffronPersona
-        ? "🦁"
-        : "🔊"
-      : pipelineState === "synthesizing"
-      ? "✨"
-      : pipelineState === "transcribing"
-      ? "⚡"
-      : isSaffronPersona
-      ? "🚩"
-      : "🎙️";
+  const orbEmoji = "";
 
   const quotaHourly = quota?.isAdmin ? "∞" : quota ? String(quota.remainingHourly) : "—";
   const quotaDaily = quota?.isAdmin ? "∞" : quota ? String(quota.remainingDaily) : "—";
@@ -2140,8 +2130,8 @@ export default function VoicePage() {
             <div className="absolute -bottom-24 -right-24 h-48 w-48 rounded-full bg-cyan-500/15 blur-3xl pointer-events-none" />
 
             <div className="mb-6 text-center relative">
-              <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-tr from-emerald-500/20 to-teal-500/10 border border-emerald-500/30 text-3xl shadow-inner shadow-emerald-500/20">
-                🔒
+              <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl border border-[var(--va-border)] bg-[var(--va-elevated)] text-[var(--va-ink)]">
+                <Lock className="h-6 w-6" aria-hidden="true" />
               </div>
               <h2 className="text-2xl font-bold tracking-tight">Sign in to Talk to AI</h2>
               <p className={`mt-3 text-sm leading-6 ${isDark ? "text-zinc-400" : "text-slate-600"}`}>
@@ -2217,7 +2207,7 @@ export default function VoicePage() {
         title={isPersonaMode ? "Voice Studio" : "Research Voice"}
         subtitle={
           isPersonaMode
-            ? "andhbhakt · AI character, one-sided by design"
+            ? activePersonaMeta.label
             : "Cascade STT, grounded evidence & spoken summary"
         }
         onNewConversation={clearHistory}
@@ -2226,12 +2216,14 @@ export default function VoicePage() {
         dataMode={isPersonaMode ? "persona" : "research"}
         headerActions={
           <div className="flex items-center gap-1.5">
-            <div className={`hidden sm:flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${pipelineUi.chip}`}>
-              <span className="relative flex h-2 w-2">
-                <span className={`relative inline-flex h-2 w-2 rounded-full ${pipelineUi.color}`} />
-              </span>
-              <span className="capitalize">{pipelineUi.label}</span>
-            </div>
+            {pipelineState !== "idle" && (
+              <div className={`hidden sm:flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${pipelineUi.chip}`}>
+                <span className="relative flex h-2 w-2">
+                  <span className={`relative inline-flex h-2 w-2 rounded-full ${pipelineUi.color}`} />
+                </span>
+                <span className="capitalize">{pipelineUi.label}</span>
+              </div>
+            )}
 
             <button
               type="button"
@@ -2269,7 +2261,7 @@ export default function VoicePage() {
             <div className="rounded-2xl border border-red-500/30 bg-red-500/10 p-3.5 animate-in fade-in duration-200">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-start gap-3">
-                  <span className="text-lg">⚠️</span>
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-500 dark:text-red-400" aria-hidden="true" />
                   <div>
                     <p className="text-sm font-semibold text-red-500 dark:text-red-400">Notice</p>
                     <p className="mt-0.5 text-xs leading-5 text-red-700 dark:text-red-200/90">{error}</p>
@@ -2289,7 +2281,7 @@ export default function VoicePage() {
               COMMAND DOCK — MODE, EFFORT, LANGUAGE, QUOTA
           ===================================================== */}
           <div
-            className="va-card mt-3 p-2.5 transition-colors overflow-hidden"
+            className="va-card relative z-30 mt-3 p-2.5 transition-colors"
           >
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 max-w-full">
               {/* Operating Mode Buttons */}
@@ -2304,7 +2296,7 @@ export default function VoicePage() {
                   }`}
                   title="Persona Mode — Real-time bidirectional voice"
                 >
-                  <span>⚡</span>
+                  <Mic className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Persona</span>
                 </button>
                 <button
@@ -2317,8 +2309,8 @@ export default function VoicePage() {
                   }`}
                   title="Research Mode (Cascade) — Deep multi-step evidence & fact-checking over /ws/voice"
                 >
-                  <span>🔬</span>
-                  <span>Research Mode (Cascade)</span>
+                  <Search className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Research Mode</span>
                 </button>
               </div>
 
@@ -2332,10 +2324,14 @@ export default function VoicePage() {
                 >
                   <span className="font-normal text-slate-500 dark:text-zinc-400">Effort</span>
                   <span className="font-semibold capitalize text-emerald-600 dark:text-emerald-400">{effortLevel.toLowerCase()}</span>
-                  <span className="text-[9px] text-slate-500">▾</span>
+                  <ChevronDown className="h-3 w-3 text-slate-500" aria-hidden="true" />
                 </button>
                 {showEffortPopover && (
-                  <div className="absolute top-full left-0 z-50 mt-1.5 w-40 rounded-xl border border-slate-200 bg-white p-1.5 text-xs shadow-xl animate-in fade-in zoom-in-95 duration-100 dark:border-white/15 dark:bg-zinc-900">
+                  <div
+                    role="menu"
+                    aria-label="Global Effort"
+                    className="absolute top-full left-0 z-[60] mt-1.5 w-44 rounded-xl border border-[var(--va-border)] bg-[var(--va-surface)] p-1.5 text-xs shadow-lg"
+                  >
                     <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
                       Global Effort
                     </div>
@@ -2379,44 +2375,43 @@ export default function VoicePage() {
                     }`}
                     title={lang === "all" ? "All languages" : lang === "hi" ? "Hindi / Hinglish" : "English"}
                   >
-                    {lang === "all" ? "🌐 All" : lang === "hi" ? "🇮🇳 हिं" : "🇬🇧 EN"}
+                    {lang === "all" ? "All" : lang === "hi" ? "HI" : "EN"}
                   </button>
                 ))}
               </div>
 
-              {/* Hands-free */}
+              {/* Hands-free toggle (icon-only to avoid redundant toolbar text) */}
               <button
                 type="button"
                 onClick={() => setHandsFree(!handsFree)}
                 aria-pressed={handsFree}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold transition active:scale-95 ${
+                aria-label={handsFree ? "Disable hands-free mode" : "Enable hands-free mode"}
+                className={`inline-flex items-center justify-center rounded-xl border px-2 py-1.5 text-[11px] font-semibold transition active:scale-95 ${
                   handsFree
                     ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300"
                     : "border-slate-200 bg-slate-100 text-slate-500 hover:text-slate-800 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400 dark:hover:text-white"
                 }`}
-                title="Automatically reopen the mic after Chatly finishes speaking"
+                title={handsFree ? "Hands-free mode on — click to turn off" : "Hands-free mode off — click to turn on"}
               >
-                <span>🤟</span>
-                <span className="whitespace-nowrap sm:hidden">Auto-mic</span>
-                <span className="hidden whitespace-nowrap sm:inline">Hands-free</span>
+                <Radio className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
 
-              {/* Voice shortcut */}
+              {/* Voice settings shortcut (icon-only to avoid redundant toolbar text) */}
               <button
                 type="button"
                 onClick={() => setMobileDrawerOpen(true)}
-                className="hidden items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 px-2.5 py-1.5 text-[11px] font-medium text-slate-600 transition hover:text-slate-900 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400 dark:hover:text-white xl:inline-flex"
-                title="Change voice model and persona"
+                aria-label="Change voice model and persona"
+                className="hidden items-center justify-center rounded-xl border border-slate-200 bg-slate-100 px-2 py-1.5 text-[11px] font-medium text-slate-600 transition hover:text-slate-900 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400 dark:hover:text-white xl:inline-flex"
+                title={`Voice: ${activeVoiceMeta.label} — click to change`}
               >
-                <span>🎙️</span>
-                <span className="max-w-[150px] truncate">{activeVoiceMeta.label.replace(/^[^A-Za-z0-9]+/, "")}</span>
+                <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
 
               <div className="flex-1" />
 
               {lastTtfa != null && (
                 <span className="hidden items-center gap-1 rounded-lg border border-slate-200 bg-white/60 px-2 py-1 text-[10px] font-semibold text-slate-500 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400 sm:inline-flex">
-                  <span>⚡</span>
+                  <Zap className="h-3 w-3" aria-hidden="true" />
                   <span className="font-mono">{lastTtfa}ms</span>
                   <span className="font-normal text-slate-500 dark:text-zinc-400">TTFA</span>
                 </span>
@@ -2468,15 +2463,13 @@ export default function VoicePage() {
                   handsFree={handsFree}
                   personaLabel={activePersonaMeta.label}
                   connectionLabel={
-                    geminiLive.connectionState === "connected"
-                      ? "Real-time duplex audio"
-                      : geminiLive.connectionState === "connecting"
+                    geminiLive.connectionState === "connecting"
                       ? "Connecting…"
                       : geminiLive.connectionState === "reconnecting"
                       ? "Reconnecting…"
                       : geminiLive.connectionState === "error"
                       ? "Connection error"
-                      : "Standby"
+                      : ""
                   }
                   interimText={interimText}
                   aiResponse={aiResponse}
@@ -2662,11 +2655,7 @@ export default function VoicePage() {
                 <span className="h-1.5 w-1.5 rounded-full bg-[var(--va-accent)]" /> {activeModel}
               </span>
               <span>·</span>
-              <span>{activeVoiceMeta.label.replace(/^[^A-Za-z0-9]+/, "")}</span>
-              <span>·</span>
               <span className="capitalize">{isResearchMode ? "Research Mode" : activePersonaMeta.label}</span>
-              <span>·</span>
-              <span>{handsFree ? "Hands-free loop" : "Push-to-talk"}</span>
             </div>
           </footer>
         </div>
@@ -2697,14 +2686,15 @@ export default function VoicePage() {
           <div className="relative w-full max-w-md rounded-3xl border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900 p-6 shadow-2xl text-slate-900 dark:text-white">
             <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-white/10">
               <div className="flex items-center gap-2">
-                <span className="text-xl">⌨️</span>
+                <Keyboard className="h-4 w-4 text-[var(--va-muted)]" aria-hidden="true" />
                 <h3 className="font-bold text-base">Keyboard Shortcuts</h3>
               </div>
               <button
                 onClick={() => setShowShortcutsModal(false)}
-                className="text-slate-500 hover:text-slate-600 dark:hover:text-white text-lg font-bold p-1 cursor-pointer"
+                aria-label="Close keyboard shortcuts"
+                className="rounded-lg p-1 text-slate-500 hover:text-slate-700 dark:hover:text-white cursor-pointer"
               >
-                ✕
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
             <div className="mt-4 space-y-3 text-sm">

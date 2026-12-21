@@ -74,13 +74,17 @@ export function PersonaVoiceStage({
       {/* Top Stage Meta Row */}
       <div className="relative z-10 flex w-full flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] ${pipelineUi.chip}`}>
-            <span className={`h-1.5 w-1.5 rounded-full ${pipelineUi.color}`} />
-            {pipelineUi.label}
-          </span>
-          <span className="truncate text-[11px] text-[var(--va-ink-muted)]">
-            {connectionLabel}
-          </span>
+          {norm !== "idle" && (
+            <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] ${pipelineUi.chip}`}>
+              <span className={`h-1.5 w-1.5 rounded-full ${pipelineUi.color}`} />
+              {pipelineUi.label}
+            </span>
+          )}
+          {connectionLabel && (
+            <span className="truncate text-[11px] text-[var(--va-ink-muted)]">
+              {connectionLabel}
+            </span>
+          )}
         </div>
 
         <button
@@ -177,7 +181,7 @@ export function PersonaVoiceStage({
           </button>
         </div>
 
-        {/* Compact Volume & Shortcut Strip */}
+        {/* Compact Volume Strip */}
         <div className="flex w-full items-center gap-3 rounded-2xl border border-[var(--va-border)] bg-[var(--va-surface-muted)]/60 px-3.5 py-2">
           <span className="text-[11px] font-medium text-[var(--va-ink-muted)]">Vol</span>
           <input
@@ -194,14 +198,6 @@ export function PersonaVoiceStage({
             {Math.round((voiceMuted ? 0 : volume) * 100)}%
           </span>
         </div>
-
-        <p className="text-center text-[11px] text-[var(--va-ink-muted)]">
-          Hold <kbd className="rounded border border-[var(--va-border)] bg-[var(--va-surface)] px-1.5 py-0.5 font-mono text-[10px]">Space</kbd> talk
-          {" · "}
-          <kbd className="rounded border border-[var(--va-border)] bg-[var(--va-surface)] px-1.5 py-0.5 font-mono text-[10px]">M</kbd> mute
-          {" · "}
-          <kbd className="rounded border border-[var(--va-border)] bg-[var(--va-surface)] px-1.5 py-0.5 font-mono text-[10px]">Esc</kbd> interrupt
-        </p>
       </div>
 
       {/* Live Subtitles in Voice-Only Mode */}
@@ -215,25 +211,6 @@ export function PersonaVoiceStage({
           </p>
         </div>
       )}
-
-      {/* Subtle Persona Disclosure + Quick Starters */}
-      <div className="relative z-10 mt-5 flex w-full flex-col items-center gap-3 border-t border-[var(--va-border)] pt-4">
-        <div className="flex w-full gap-1.5 overflow-x-auto pb-1">
-          {quickPrompts.slice(0, 4).map((item, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => onSendQuickPrompt(item.prompt)}
-              className="shrink-0 rounded-full border border-[var(--va-border)] bg-[var(--va-surface)] px-3 py-1.5 text-xs font-medium text-[var(--va-ink-muted)] transition hover:border-[var(--va-accent)] hover:text-[var(--va-ink)] cursor-pointer"
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-        <p className="text-[11px] font-medium text-[var(--va-ink-muted)]">
-          {personaLabel} · AI character, one-sided by design
-        </p>
-      </div>
     </section>
   );
 }

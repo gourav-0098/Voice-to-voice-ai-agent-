@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { VoiceAuraLogo } from "./VoiceAuraHeader";
 
-const THEME_OPTIONS = ["light", "dark", "system"] as const;
+const THEME_OPTIONS = ["light", "dark"] as const;
 
 export interface AppShellProps {
   activeRoute: "chat" | "voice" | "dashboard" | "admin";
@@ -53,9 +53,11 @@ export function AppShell({
   }, []);
 
   const isDark = mounted ? resolvedTheme === "dark" : false;
-  const currentTheme =
-    mounted && THEME_OPTIONS.includes((theme as any) || "system")
-      ? (theme as "light" | "dark" | "system")
+  const currentTheme: "light" | "dark" =
+    mounted && (theme === "light" || theme === "dark")
+      ? theme
+      : isDark
+      ? "dark"
       : "light";
 
   const navItems: Array<{
@@ -150,7 +152,7 @@ export function AppShell({
           <div
             role="group"
             aria-label="Theme preference"
-            className="grid grid-cols-3 rounded-xl border border-[var(--va-border)] bg-[var(--va-elevated)] p-0.5 text-[11px] font-semibold"
+            className="grid grid-cols-2 rounded-xl border border-[var(--va-border)] bg-[var(--va-elevated)] p-0.5 text-[11px] font-semibold"
           >
             {THEME_OPTIONS.map((opt) => {
               const selected = currentTheme === opt;
@@ -166,7 +168,7 @@ export function AppShell({
                       : "text-[var(--va-muted)] hover:text-[var(--va-ink)]"
                   }`}
                 >
-                  {opt === "system" ? "Auto" : opt}
+                  {opt}
                 </button>
               );
             })}

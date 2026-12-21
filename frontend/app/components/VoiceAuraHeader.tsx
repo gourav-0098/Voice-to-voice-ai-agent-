@@ -21,7 +21,7 @@ export function VoiceAuraLogo({ href = "/" }: { href?: string }) {
   );
 }
 
-const THEME_OPTIONS = ["light", "dark", "system"] as const;
+const THEME_OPTIONS = ["light", "dark"] as const;
 
 export function VoiceAuraHeader({
   activeRoute,
@@ -30,16 +30,19 @@ export function VoiceAuraHeader({
   activeRoute: "voice" | "chat" | "dashboard" | "admin";
   rightSlot?: React.ReactNode;
 }) {
-  const { theme, setTheme } = useTheme();
+  const { theme, resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  const currentTheme = mounted && THEME_OPTIONS.includes((theme as any) || "system")
-    ? (theme as "light" | "dark" | "system")
-    : "light";
+  const currentTheme: "light" | "dark" =
+    mounted && (theme === "light" || theme === "dark")
+      ? theme
+      : mounted && resolvedTheme === "dark"
+      ? "dark"
+      : "light";
 
   const navItems: Array<{ key: "voice" | "chat" | "dashboard" | "admin"; label: string; href: string }> = [
     { key: "voice", label: "Voice", href: "/voice" },
@@ -93,7 +96,7 @@ export function VoiceAuraHeader({
                       : "text-[var(--va-muted)] hover:text-[var(--va-ink)]"
                   }`}
                 >
-                  {opt === "system" ? "Auto" : opt}
+                  {opt}
                 </button>
               );
             })}

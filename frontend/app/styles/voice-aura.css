@@ -10,8 +10,10 @@
   --va-canvas: #f6f6f7;
   --va-surface: #ffffff;
   --va-elevated: #f1f3f5;
+  --va-surface-muted: var(--va-elevated);
   --va-ink: #111827;
   --va-muted: #64748b;
+  --va-ink-muted: var(--va-muted);
   --va-border: #e5e7eb;
   --va-accent: #175cd3;
   --va-accent-soft: rgba(23, 92, 211, 0.1);
@@ -23,8 +25,10 @@
   --va-canvas: #11141c;
   --va-surface: #151923;
   --va-elevated: #1e2230;
+  --va-surface-muted: var(--va-elevated);
   --va-ink: #ffffff;
   --va-muted: #94a3b8;
+  --va-ink-muted: var(--va-muted);
   --va-border: rgba(255, 255, 255, 0.08);
   --va-accent: #38bdf8;
   --va-accent-soft: rgba(56, 189, 248, 0.14);

@@ -63,7 +63,7 @@ test("Phase 2: tokens.css, ThemeModeSelect, and voice/page.tsx support independe
   assert.ok(tokens.includes('[data-theme="dark"][data-mode="research"]'));
   assert.ok(tokens.includes("prefers-reduced-motion: reduce"));
 
-  assert.ok(select.includes('"light", "dark", "system"'));
+  assert.ok(select.includes('"light", "dark"'));
   assert.ok(page.includes('data-theme={isDark ? "dark" : "light"}') || appShell.includes('data-theme={isDark ? "dark" : "light"}'));
   assert.ok(page.includes('data-mode={isPersonaMode ? "persona" : "research"}'));
   assert.ok(page.includes('aria-live="polite"'));

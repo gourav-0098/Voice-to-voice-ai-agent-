@@ -3,10 +3,10 @@
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 
-const THEME_OPTIONS = ["light", "dark", "system"] as const;
+const THEME_OPTIONS = ["light", "dark"] as const;
 
 export function ThemeModeSelect({ className = "" }: { className?: string }) {
-  const { theme, setTheme } = useTheme();
+  const { theme, resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -16,12 +16,17 @@ export function ThemeModeSelect({ className = "" }: { className?: string }) {
   if (!mounted) {
     return (
       <div
-        className={`h-8 w-24 sm:h-9 sm:w-28 rounded-xl border border-[var(--chatly-border)] bg-[var(--chatly-elevated)] animate-pulse ${className}`}
+        className={`h-8 w-20 sm:h-9 sm:w-24 rounded-xl border border-[var(--chatly-border)] bg-[var(--chatly-elevated)] animate-pulse ${className}`}
       />
     );
   }
 
-  const active = THEME_OPTIONS.includes((theme as any) || "system") ? (theme as "light" | "dark" | "system") : "system";
+  const active: "light" | "dark" =
+    theme === "light" || theme === "dark"
+      ? theme
+      : resolvedTheme === "dark"
+      ? "dark"
+      : "light";
 
   return (
     <div
@@ -43,7 +48,7 @@ export function ThemeModeSelect({ className = "" }: { className?: string }) {
                 : "text-[var(--chatly-muted)] hover:text-[var(--chatly-ink)]"
             }`}
           >
-            {opt === "system" ? "Auto" : opt}
+            {opt}
           </button>
         );
       })}

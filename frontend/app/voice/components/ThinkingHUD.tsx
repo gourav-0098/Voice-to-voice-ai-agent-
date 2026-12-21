@@ -24,11 +24,11 @@ export const ThinkingLiveStepper: React.FC<ThinkingLiveStepperProps> = ({ steps,
   const latestStep = steps.length > 0 ? steps[steps.length - 1] : null;
 
   const phases = [
-    { key: "PLANNING", label: "Plan", icon: "📋" },
-    { key: "TOOL_EXECUTION", label: "Tools", icon: "⚡" },
-    { key: "EVALUATION", label: "Evaluate", icon: "🔍" },
-    { key: "CRITIQUE", label: "Critique", icon: "⚖️" },
-    { key: "SYNTHESIS", label: "Synthesize", icon: "✨" },
+    { key: "PLANNING", label: "Plan", icon: "" },
+    { key: "TOOL_EXECUTION", label: "Tools", icon: "" },
+    { key: "EVALUATION", label: "Evaluate", icon: "" },
+    { key: "CRITIQUE", label: "Critique", icon: "" },
+    { key: "SYNTHESIS", label: "Synthesize", icon: "" },
   ];
 
   const getPhaseIndex = (p?: string) => {
@@ -97,7 +97,7 @@ export const ThinkingLiveStepper: React.FC<ThinkingLiveStepperProps> = ({ steps,
         <div className="rounded-xl border border-purple-500/20 bg-black/25 p-2.5 text-xs text-purple-200/90">
           <div className="flex items-center gap-2 font-medium text-purple-300 mb-1">
             <span className="text-xs">
-              {latestStep.phase === "TOOL_EXECUTION" ? "⚡" : latestStep.phase === "CRITIQUE" ? "⚖️" : "💭"}
+              <span className="h-2 w-2 rounded-full bg-[var(--va-accent)]" aria-hidden="true" />
             </span>
             <span className="font-semibold">{latestStep.title}</span>
             {latestStep.tool && (
@@ -166,7 +166,7 @@ export const ThinkingAccordion: React.FC<ThinkingAccordionProps> = ({ steps, tot
         className="w-full flex items-center justify-between px-3 py-2 bg-purple-900/20 hover:bg-purple-900/30 transition text-left cursor-pointer"
       >
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-sm">🧠</span>
+          <span className="h-1.5 w-1.5 rounded-full bg-[var(--va-accent)]" aria-hidden="true" />
           <span className="font-semibold text-purple-300">Thought Process</span>
           <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-500/20 border border-purple-500/30 text-purple-200">
             {steps.length} cognitive steps
@@ -178,7 +178,7 @@ export const ThinkingAccordion: React.FC<ThinkingAccordionProps> = ({ steps, tot
                   key={t}
                   className="text-[9px] px-1.5 py-0.2 rounded bg-sky-500/20 border border-sky-500/30 text-sky-200"
                 >
-                  ⚡ {t}
+                  {t}
                 </span>
               ))}
             </div>
