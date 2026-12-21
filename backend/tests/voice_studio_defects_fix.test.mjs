@@ -22,7 +22,7 @@ test("VisualizerCanvas redraws on state/theme/size/analyser changes and cleans u
     path.resolve("frontend/app/voice/components/VisualizerCanvas.tsx"),
     "utf8"
   );
-  assert.ok(src.includes("}, [normalizedState, isDark, size, analyserNode]);"));
+  assert.ok(src.includes("}, [normalizedState, isDark, canvasWidth, canvasHeight, analyserNode]);"));
   assert.ok(src.includes('addEventListener("change", onMotionChange)'));
   assert.ok(src.includes('removeEventListener("change", onMotionChange)'));
   assert.ok(src.includes("cancelAnimationFrame(animFrameRef.current)"));

@@ -2,6 +2,24 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import {
+  User,
+  Mic,
+  SlidersHorizontal,
+  Palette,
+  Database,
+  Info,
+  ChevronRight,
+  ChevronLeft,
+  X,
+  Check,
+  Volume2,
+  VolumeX,
+  Shield,
+  LayoutDashboard,
+  Trash2,
+  Swords,
+} from "lucide-react";
 import { ThemeToggle } from "../../components/ThemeToggle";
 import { VoiceOption } from "../page";
 
@@ -32,29 +50,24 @@ export interface UserProfile {
 }
 
 export interface SettingsPanelProps {
-  // User
   currentUser: UserProfile | null;
   quota: UserProfile["quota"] | null;
   isAdmin: boolean;
   onSignIn: () => void;
   onSignOut: () => void;
 
-  // Modes
   conversationMode: "voice-only" | "voice-chat" | "text-only";
   onModeChange: (mode: "voice-only" | "voice-chat" | "text-only") => void;
 
-  // Persona
   selectedPersona: string;
   onPersonaChange: (id: string) => void;
 
-  // Voice & Language
   selectedLanguage: "all" | "hi" | "en";
   onLanguageChange: (lang: "all" | "hi" | "en") => void;
   selectedVoice: string;
   onVoiceChange: (id: string) => void;
   filteredVoices: VoiceOption[];
 
-  // Audio
   voiceMuted: boolean;
   volume: number;
   onToggleMute: () => void;
@@ -62,19 +75,15 @@ export interface SettingsPanelProps {
   handsFree: boolean;
   onHandsFreeChange: (v: boolean) => void;
 
-  // Theme
   isDark: boolean;
 
-  // Active model
   activeModel: string;
 
-  // Actions
   hasMessages: boolean;
   onClearHistory: () => void;
   onOpenDebateArena: () => void;
   lastTtfa: number | null;
 
-  // Mobile close
   isMobile?: boolean;
   onClose?: () => void;
 }
@@ -83,12 +92,12 @@ export interface SettingsPanelProps {
 //  DATA
 // ─────────────────────────────────────────────────────────────
 const PERSONA_OPTIONS = [
-  { id: "conversational", label: "Conversational", desc: "Warm & Natural", icon: "🎙️" },
-  { id: "concise",        label: "Ultra Concise",  desc: "1-sentence direct", icon: "⚡" },
-  { id: "technical",      label: "Tech Specialist", desc: "Architectural & precise", icon: "👨‍💻" },
-  { id: "tutor",          label: "Patient Tutor",  desc: "Analogies & easy explanations", icon: "🎓" },
-  { id: "rational",       label: "Rationalist",    desc: "Fact-checks & objective", icon: "⚖️" },
-  { id: "andhbhakt",      label: "Saffron Debater", desc: "Hyper-nationalist & GraphRAG", icon: "🚩" },
+  { id: "conversational", label: "Conversational", desc: "Warm and natural" },
+  { id: "concise", label: "Ultra Concise", desc: "Single-sentence direct replies" },
+  { id: "technical", label: "Tech Specialist", desc: "Architectural and precise" },
+  { id: "tutor", label: "Patient Tutor", desc: "Analogies and clear steps" },
+  { id: "rational", label: "Rationalist", desc: "Evidence-led and objective" },
+  { id: "andhbhakt", label: "Saffron Debater", desc: "One-sided debate character" },
 ];
 
 type CategoryId = "account" | "voice_audio" | "ai_chat" | "appearance" | "memory" | "about";
@@ -96,81 +105,84 @@ type CategoryId = "account" | "voice_audio" | "ai_chat" | "appearance" | "memory
 interface Category {
   id: CategoryId;
   label: string;
-  shortLabel: string;
-  icon: string;
   description: string;
-  accent: string;
+  Icon: React.ComponentType<{ className?: string }>;
 }
 
 const CATEGORIES: Category[] = [
-  { id: "account",    label: "Account",       shortLabel: "Account", icon: "👤", description: "Profile & quota",         accent: "emerald" },
-  { id: "voice_audio",label: "Voice & Audio", shortLabel: "Voice",   icon: "🎙️", description: "Voice model & audio",     accent: "orange"  },
-  { id: "ai_chat",    label: "AI & Chat",     shortLabel: "AI Chat", icon: "🤖", description: "Persona, mode, language",  accent: "sky"     },
-  { id: "appearance", label: "Appearance",    shortLabel: "Look",    icon: "🎨", description: "Theme & display",          accent: "violet"  },
-  { id: "memory",     label: "Memory",        shortLabel: "Memory",  icon: "🧠", description: "Semantic memory & RAG",    accent: "purple"  },
-  { id: "about",      label: "About & Help",  shortLabel: "About",   icon: "ℹ️", description: "Tools, version & links",  accent: "slate"   },
+  { id: "account", label: "Account", description: "Profile, plan and usage quota", Icon: User },
+  { id: "voice_audio", label: "Voice & Audio", description: "Language, voice model and output", Icon: Mic },
+  { id: "ai_chat", label: "AI & Chat", description: "Conversation layout and persona", Icon: SlidersHorizontal },
+  { id: "appearance", label: "Appearance", description: "Light and dark theme preferences", Icon: Palette },
+  { id: "memory", label: "Memory", description: "Context storage and privacy", Icon: Database },
+  { id: "about", label: "About & Tools", description: "Active capabilities and diagnostics", Icon: Info },
 ];
 
-const ACCENT: Record<string, { bg: string; text: string; border: string; iconBg: string }> = {
-  emerald: { bg: "bg-emerald-500/10 dark:bg-emerald-500/15", text: "text-emerald-700 dark:text-emerald-300", border: "border-emerald-500/30", iconBg: "bg-emerald-500/15 dark:bg-emerald-500/20" },
-  orange:  { bg: "bg-orange-500/10 dark:bg-orange-500/15",   text: "text-orange-700 dark:text-orange-300",   border: "border-orange-500/30",  iconBg: "bg-orange-500/15 dark:bg-orange-500/20"  },
-  sky:     { bg: "bg-sky-500/10 dark:bg-sky-500/15",         text: "text-sky-700 dark:text-sky-300",         border: "border-sky-500/30",     iconBg: "bg-sky-500/15 dark:bg-sky-500/20"       },
-  violet:  { bg: "bg-violet-500/10 dark:bg-violet-500/15",   text: "text-violet-700 dark:text-violet-300",   border: "border-violet-500/30",  iconBg: "bg-violet-500/15 dark:bg-violet-500/20" },
-  purple:  { bg: "bg-purple-500/10 dark:bg-purple-500/15",   text: "text-purple-700 dark:text-purple-300",   border: "border-purple-500/30",  iconBg: "bg-purple-500/15 dark:bg-purple-500/20" },
-  slate:   { bg: "bg-slate-500/10 dark:bg-slate-500/15",     text: "text-slate-600 dark:text-slate-300",     border: "border-slate-400/30",   iconBg: "bg-slate-500/15 dark:bg-slate-500/20"   },
-};
-
 // ─────────────────────────────────────────────────────────────
-//  MICRO COMPONENTS
+//  VOICE AURA MICRO COMPONENTS
 // ─────────────────────────────────────────────────────────────
-function Toggle({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+function Toggle({ value, onChange, label }: { value: boolean; onChange: (v: boolean) => void; label?: string }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={value}
+      aria-label={label}
       onClick={() => onChange(!value)}
-      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-1 cursor-pointer transition-all duration-300 focus:outline-none ${
-        value ? "bg-emerald-500 shadow-[0_0_12px_rgba(16,185,129,0.35)]" : "bg-slate-200 dark:bg-zinc-700"
+      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border p-0.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--va-accent)] ${
+        value
+          ? "border-[var(--va-accent)] bg-[var(--va-accent)]"
+          : "border-[var(--va-border)] bg-[var(--va-elevated)]"
       }`}
     >
-      <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-md transition-transform duration-300 ${value ? "translate-x-5" : "translate-x-0"}`} />
+      <span
+        className={`inline-block h-4 w-4 rounded-full bg-white transition-transform duration-200 ${
+          value ? "translate-x-5" : "translate-x-0"
+        }`}
+      />
     </button>
   );
 }
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
-    <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-zinc-500 mb-2.5">
+    <p className="mb-2 text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--va-muted)]">
       {children}
     </p>
   );
 }
 
-function SettingRow({ icon, label, description, right }: { icon?: string; label: string; description?: string; right?: React.ReactNode }) {
+function SettingRow({
+  label,
+  description,
+  right,
+}: {
+  label: string;
+  description?: string;
+  right?: React.ReactNode;
+}) {
   return (
-    <div className="flex items-center justify-between gap-3 py-3 px-4 border-b border-slate-100 dark:border-white/[0.05] last:border-0">
-      <div className="flex items-start gap-3 min-w-0">
-        {icon && <span className="text-lg w-7 shrink-0 select-none leading-tight">{icon}</span>}
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-slate-900 dark:text-white leading-tight">{label}</p>
-          {description && <p className="text-[11px] text-slate-500 dark:text-zinc-500 mt-0.5 leading-snug">{description}</p>}
-        </div>
+    <div className="flex items-center justify-between gap-4 border-b border-[var(--va-border)] px-4 py-3.5 last:border-b-0">
+      <div className="min-w-0">
+        <p className="text-sm font-medium text-[var(--va-ink)] leading-snug">{label}</p>
+        {description && (
+          <p className="mt-0.5 text-xs text-[var(--va-muted)] leading-snug">{description}</p>
+        )}
       </div>
       {right && <div className="shrink-0">{right}</div>}
     </div>
   );
 }
 
-function StatusBadge({ children, color }: { children: React.ReactNode; color: string }) {
-  const colorMap: Record<string, string> = {
-    emerald: "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/25",
-    sky:     "text-sky-600 dark:text-cyan-400 bg-sky-500/10 border-sky-500/25",
-    purple:  "text-purple-600 dark:text-purple-400 bg-purple-500/10 border-purple-500/25",
-    amber:   "text-amber-600 dark:text-amber-400 bg-amber-500/10 border-amber-500/25",
-  };
+function HairlineBadge({ children, accent = false }: { children: React.ReactNode; accent?: boolean }) {
   return (
-    <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${colorMap[color] || colorMap.emerald}`}>
+    <span
+      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+        accent
+          ? "border-[var(--va-accent)]/35 bg-[var(--va-accent)]/10 text-[var(--va-accent)]"
+          : "border-[var(--va-border)] bg-[var(--va-elevated)] text-[var(--va-muted)]"
+      }`}
+    >
       {children}
     </span>
   );
@@ -181,55 +193,60 @@ function StatusBadge({ children, color }: { children: React.ReactNode; color: st
 // ─────────────────────────────────────────────────────────────
 function AccountPane({ p }: { p: SettingsPanelProps }) {
   return (
-    <div className="space-y-5">
-      <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-gradient-to-br from-emerald-500/8 to-teal-500/4 dark:from-emerald-500/10 dark:to-teal-500/5 p-4">
-        <div className="flex items-center gap-3 mb-4">
+    <div className="space-y-6">
+      <div className="rounded-2xl border border-[var(--va-border)] bg-[var(--va-canvas)] p-4">
+        <div className="flex items-center gap-3.5 mb-4">
           {p.currentUser?.avatar ? (
             <img
               src={p.currentUser.avatar}
               alt={p.currentUser.name}
-              className="h-12 w-12 shrink-0 rounded-2xl object-cover border border-emerald-500 shadow-md shadow-emerald-500/25"
+              className="h-11 w-11 shrink-0 rounded-full border border-[var(--va-border)] object-cover"
             />
           ) : (
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-400 text-white font-bold text-lg shadow-lg shadow-emerald-500/25">
-              {p.currentUser ? p.currentUser.name.slice(0, 2).toUpperCase() : "👤"}
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--va-border)] bg-[var(--va-surface)] text-xs font-semibold text-[var(--va-ink)]">
+              {p.currentUser ? p.currentUser.name.slice(0, 2).toUpperCase() : "G"}
             </div>
           )}
           <div className="min-w-0">
-            <p className="font-semibold text-slate-900 dark:text-white truncate">
+            <p className="truncate text-sm font-semibold text-[var(--va-ink)]">
               {p.currentUser ? p.currentUser.name : "Guest User"}
             </p>
-            <p className="text-xs text-slate-500 dark:text-zinc-500 truncate">
+            <p className="truncate text-xs text-[var(--va-muted)]">
               {p.currentUser ? p.currentUser.email : "Not signed in"}
             </p>
           </div>
         </div>
 
         {p.currentUser ? (
-          <div className="space-y-2">
+          <div className="flex flex-col gap-2">
             <Link
               href="/dashboard"
               onClick={p.onClose}
-              className="w-full py-2 px-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-semibold hover:bg-emerald-500/20 transition flex items-center justify-center gap-1.5"
+              className="va-btn-primary w-full py-2.5 text-center text-xs font-medium"
             >
-              <span>✏️</span> Edit Profile & Personal Info →
+              Manage profile &amp; info
             </Link>
-
             <button
               type="button"
               onClick={p.onSignOut}
-              className="w-full py-2 rounded-xl border border-red-500/30 bg-red-500/8 dark:bg-red-500/10 text-red-600 dark:text-red-400 text-xs font-semibold hover:bg-red-500/15 transition cursor-pointer"
+              className="w-full cursor-pointer rounded-full border border-[var(--va-border)] bg-[var(--va-surface)] py-2.5 text-xs font-medium text-rose-600 transition hover:bg-rose-500/5 dark:text-rose-400"
             >
-              Sign Out
+              Sign out
             </button>
           </div>
         ) : (
           <div className="flex gap-2">
-            <Link href="/login" className="flex-1 text-center py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition shadow-sm">
-              Sign In
+            <Link
+              href="/login"
+              className="va-btn-primary flex-1 py-2.5 text-center text-xs font-medium"
+            >
+              Sign in
             </Link>
-            <Link href="/signup" className="flex-1 text-center py-2.5 rounded-xl border border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-300 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-white/5 transition">
-              Sign Up
+            <Link
+              href="/signup"
+              className="va-btn-secondary flex-1 py-2.5 text-center text-xs font-medium"
+            >
+              Create account
             </Link>
           </div>
         )}
@@ -237,48 +254,33 @@ function AccountPane({ p }: { p: SettingsPanelProps }) {
 
       <div>
         <SectionLabel>Usage Quota</SectionLabel>
-        <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.02] overflow-hidden">
+        <div className="overflow-hidden rounded-2xl border border-[var(--va-border)] bg-[var(--va-surface)]">
           {p.isAdmin ? (
             <SettingRow
-              icon="🛡️"
               label="Account Plan"
               description="Administrator full access"
-              right={
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-white/5 text-slate-700 dark:text-zinc-300">
-                  Admin • Unlimited
-                </span>
-              }
+              right={<HairlineBadge accent>Admin · Unlimited</HairlineBadge>}
             />
           ) : (
             <>
-              <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-white/5">
-                <div>
-                  <p className="text-sm font-medium text-slate-900 dark:text-white">Hourly Quota</p>
-                  <p className="text-[10px] text-slate-400 dark:text-zinc-500">Resets hourly (Rolling 60m)</p>
-                </div>
-                <div className="text-right">
-                  <p className="text-base font-bold text-emerald-600 dark:text-emerald-400">
-                    {p.quota ? p.quota.remainingHourly : (p.currentUser ? "30" : "10")} / {p.currentUser ? "30" : "10"}
-                  </p>
-                  <p className="text-[10px] text-slate-400 dark:text-zinc-500">remaining</p>
-                </div>
-              </div>
-              <div className="flex items-center justify-between px-4 py-3">
-                <div>
-                  <p className="text-sm font-medium text-slate-900 dark:text-white">Daily Quota</p>
-                  <p className="text-[10px] text-slate-400 dark:text-zinc-500">
-                    {p.currentUser ? "Unlimited for logged-in accounts" : "Resets daily (50 calls/day)"}
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p className="text-base font-bold text-sky-600 dark:text-cyan-400">
-                    {p.currentUser ? "Unlimited (∞)" : `${p.quota ? p.quota.remainingDaily : "50"} / 50`}
-                  </p>
-                  <p className="text-[10px] text-slate-400 dark:text-zinc-500">
-                    {p.currentUser ? "no limit" : "remaining"}
-                  </p>
-                </div>
-              </div>
+              <SettingRow
+                label="Hourly Quota"
+                description="Rolling 60-minute window"
+                right={
+                  <span className="font-mono text-sm font-semibold text-[var(--va-ink)]">
+                    {p.quota ? p.quota.remainingHourly : p.currentUser ? "30" : "10"} / {p.currentUser ? "30" : "10"}
+                  </span>
+                }
+              />
+              <SettingRow
+                label="Daily Quota"
+                description={p.currentUser ? "Unlimited for signed-in accounts" : "Resets daily"}
+                right={
+                  <span className="font-mono text-sm font-semibold text-[var(--va-accent)]">
+                    {p.currentUser ? "Unlimited" : `${p.quota ? p.quota.remainingDaily : "50"} / 50`}
+                  </span>
+                }
+              />
             </>
           )}
         </div>
@@ -286,20 +288,29 @@ function AccountPane({ p }: { p: SettingsPanelProps }) {
 
       <div>
         <SectionLabel>Navigation</SectionLabel>
-        <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.02] overflow-hidden">
-          <Link href="/dashboard" className="flex items-center justify-between px-4 py-3.5 text-sm text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-white/5 transition border-b border-slate-100 dark:border-white/5">
-            <span className="flex items-center gap-2.5 font-medium"><span className="text-base">📊</span> Dashboard</span>
-            <span className="text-slate-300 dark:text-zinc-600">→</span>
+        <div className="overflow-hidden rounded-2xl border border-[var(--va-border)] bg-[var(--va-surface)]">
+          <Link
+            href="/dashboard"
+            onClick={p.onClose}
+            className="flex items-center justify-between border-b border-[var(--va-border)] px-4 py-3.5 text-sm font-medium text-[var(--va-ink)] transition hover:bg-[var(--va-elevated)] last:border-b-0"
+          >
+            <span className="flex items-center gap-2.5">
+              <LayoutDashboard className="h-4 w-4 text-[var(--va-muted)]" />
+              Dashboard
+            </span>
+            <ChevronRight className="h-4 w-4 text-[var(--va-muted)]" />
           </Link>
           {p.isAdmin && (
-            <Link href="/admin" className="flex items-center justify-between px-4 py-3 text-sm text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-white/5 transition">
-              <span className="flex items-center gap-2.5 font-medium text-xs">
-                <svg className="w-3.5 h-3.5 text-slate-500 dark:text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-                </svg>
+            <Link
+              href="/admin"
+              onClick={p.onClose}
+              className="flex items-center justify-between px-4 py-3.5 text-sm font-medium text-[var(--va-ink)] transition hover:bg-[var(--va-elevated)]"
+            >
+              <span className="flex items-center gap-2.5">
+                <Shield className="h-4 w-4 text-[var(--va-muted)]" />
                 Admin Console
               </span>
-              <span className="text-slate-400 dark:text-zinc-500 text-xs">→</span>
+              <ChevronRight className="h-4 w-4 text-[var(--va-muted)]" />
             </Link>
           )}
         </div>
@@ -310,58 +321,25 @@ function AccountPane({ p }: { p: SettingsPanelProps }) {
 
 function VoiceAudioPane({ p }: { p: SettingsPanelProps }) {
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div>
         <SectionLabel>Language Filter</SectionLabel>
-        <div className="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-white/[0.03]">
+        <div className="grid grid-cols-3 gap-1 rounded-full border border-[var(--va-border)] bg-[var(--va-canvas)] p-1">
           {(["all", "hi", "en"] as const).map((lang) => {
-            const meta = {
-              all: { label: "🌐 All",     active: "bg-white text-slate-900 dark:bg-zinc-800 dark:text-white shadow-sm" },
-              hi:  { label: "🇮🇳 Hindi",   active: "bg-white text-orange-700 dark:bg-orange-500/20 dark:text-orange-300 shadow-sm" },
-              en:  { label: "🇬🇧 English", active: "bg-white text-blue-700 dark:bg-blue-500/20 dark:text-blue-300 shadow-sm" },
-            }[lang];
+            const label = lang === "all" ? "All" : lang === "hi" ? "Hindi" : "English";
+            const active = p.selectedLanguage === lang;
             return (
-              <button key={lang} type="button" onClick={() => p.onLanguageChange(lang)}
-                className={`py-2 rounded-xl text-xs font-medium cursor-pointer transition-all duration-200 ${
-                  p.selectedLanguage === lang ? meta.active : "text-slate-500 hover:text-slate-800 dark:text-zinc-500 dark:hover:text-white"
-                }`}
-              >{meta.label}</button>
-            );
-          })}
-        </div>
-      </div>
-
-      <div>
-        <div className="flex items-center justify-between mb-2.5">
-          <SectionLabel>Voice Model</SectionLabel>
-          <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20 -mt-1">
-            {p.filteredVoices.length} available
-          </span>
-        </div>
-        <div className="space-y-1.5 max-h-52 overflow-y-auto pr-0.5">
-          {p.filteredVoices.map((v) => {
-            const isSel = p.selectedVoice === v.id;
-            const provColor = v.provider === "Sarvam Bulbul"
-              ? "bg-orange-500/12 text-orange-700 dark:text-orange-300 border-orange-500/25"
-              : v.provider === "Edge Neural"
-              ? "bg-purple-500/12 text-purple-700 dark:text-purple-300 border-purple-500/25"
-              : "bg-blue-500/12 text-blue-700 dark:text-blue-300 border-blue-500/25";
-            return (
-              <button key={v.id} type="button" onClick={() => p.onVoiceChange(v.id)}
-                className={`w-full text-left px-3 py-2.5 rounded-xl border text-xs transition-all duration-200 cursor-pointer flex items-center justify-between gap-2 ${
-                  isSel
-                    ? "border-emerald-500/50 bg-emerald-50 dark:bg-emerald-500/10 shadow-sm"
-                    : "border-slate-200 dark:border-white/5 bg-white dark:bg-white/[0.02] hover:border-slate-300 dark:hover:border-white/10 hover:bg-slate-50 dark:hover:bg-white/[0.04]"
+              <button
+                key={lang}
+                type="button"
+                onClick={() => p.onLanguageChange(lang)}
+                className={`cursor-pointer rounded-full py-2 text-xs font-medium transition ${
+                  active
+                    ? "bg-[var(--va-ink)] text-[var(--va-canvas)]"
+                    : "text-[var(--va-muted)] hover:text-[var(--va-ink)]"
                 }`}
               >
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 mb-0.5">
-                    <p className={`font-medium truncate ${isSel ? "text-emerald-800 dark:text-emerald-300" : "text-slate-700 dark:text-zinc-300"}`}>{v.label}</p>
-                    <span className={`text-[9px] px-1.5 py-px rounded border font-semibold uppercase tracking-wider shrink-0 ${provColor}`}>{v.badge}</span>
-                  </div>
-                  <p className="text-[10px] text-slate-400 dark:text-zinc-500 truncate">{v.desc}</p>
-                </div>
-                {isSel && <span className="text-emerald-500 dark:text-emerald-400 text-base shrink-0">✓</span>}
+                {label}
               </button>
             );
           })}
@@ -369,30 +347,81 @@ function VoiceAudioPane({ p }: { p: SettingsPanelProps }) {
       </div>
 
       <div>
-        <SectionLabel>Volume Control</SectionLabel>
-        <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.02] p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <span className="text-xl select-none">
-                {p.voiceMuted || p.volume === 0 ? "🔇" : p.volume < 0.35 ? "🔈" : p.volume < 0.75 ? "🔉" : "🔊"}
-              </span>
+        <div className="mb-2 flex items-center justify-between">
+          <SectionLabel>Voice Model</SectionLabel>
+          <span className="-mt-1.5 text-[11px] font-medium text-[var(--va-muted)]">
+            {p.filteredVoices.length} available
+          </span>
+        </div>
+        <div className="max-h-60 space-y-1.5 overflow-y-auto pr-0.5">
+          {p.filteredVoices.map((v) => {
+            const isSel = p.selectedVoice === v.id;
+            return (
+              <button
+                key={v.id}
+                type="button"
+                onClick={() => p.onVoiceChange(v.id)}
+                className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border px-3.5 py-3 text-left transition ${
+                  isSel
+                    ? "border-[var(--va-accent)] bg-[var(--va-accent)]/[0.06]"
+                    : "border-[var(--va-border)] bg-[var(--va-surface)] hover:bg-[var(--va-elevated)]"
+                }`}
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <p className={`truncate text-xs font-semibold ${isSel ? "text-[var(--va-accent)]" : "text-[var(--va-ink)]"}`}>
+                      {v.label}
+                    </p>
+                    <span className="shrink-0 rounded-full border border-[var(--va-border)] px-2 py-px text-[10px] font-medium text-[var(--va-muted)]">
+                      {v.badge}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 truncate text-[11px] text-[var(--va-muted)]">{v.desc}</p>
+                </div>
+                {isSel && <Check className="h-4 w-4 shrink-0 text-[var(--va-accent)]" />}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div>
+        <SectionLabel>Audio Output</SectionLabel>
+        <div className="space-y-4 rounded-2xl border border-[var(--va-border)] bg-[var(--va-surface)] p-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              {p.voiceMuted || p.volume === 0 ? (
+                <VolumeX className="h-4 w-4 text-[var(--va-muted)]" />
+              ) : (
+                <Volume2 className="h-4 w-4 text-[var(--va-ink)]" />
+              )}
               <div>
-                <p className="text-sm font-medium text-slate-900 dark:text-white">Audio Output</p>
-                <p className="text-[10px] text-slate-500 dark:text-zinc-500">{p.voiceMuted ? "Muted" : `${Math.round(p.volume * 100)}%`}</p>
+                <p className="text-sm font-medium text-[var(--va-ink)]">Output Volume</p>
+                <p className="font-mono text-[11px] text-[var(--va-muted)]">
+                  {p.voiceMuted ? "Muted" : `${Math.round(p.volume * 100)}%`}
+                </p>
               </div>
             </div>
-            <button type="button" onClick={p.onToggleMute}
-              className={`px-3 py-1 text-[11px] rounded-full border cursor-pointer font-semibold transition ${
+            <button
+              type="button"
+              onClick={p.onToggleMute}
+              className={`cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
                 p.voiceMuted
-                  ? "border-red-500/40 bg-red-500/10 text-red-500 dark:text-red-400"
-                  : "border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white"
+                  ? "border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-400"
+                  : "border-[var(--va-border)] bg-[var(--va-elevated)] text-[var(--va-ink)] hover:opacity-80"
               }`}
-            >{p.voiceMuted ? "🔇 Muted" : "Mute"}</button>
+            >
+              {p.voiceMuted ? "Unmute" : "Mute"}
+            </button>
           </div>
-          <input type="range" min="0" max="1" step="0.05"
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.05"
             value={p.voiceMuted ? 0 : p.volume}
             onChange={(e) => p.onVolumeChange(parseFloat(e.target.value))}
-            className="w-full h-1.5 bg-slate-200 dark:bg-zinc-700 rounded-full appearance-none cursor-pointer accent-emerald-500"
+            className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-[var(--va-border)] accent-[var(--va-accent)]"
             aria-label="Audio output volume"
           />
         </div>
@@ -400,9 +429,17 @@ function VoiceAudioPane({ p }: { p: SettingsPanelProps }) {
 
       <div>
         <SectionLabel>Microphone</SectionLabel>
-        <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.02] overflow-hidden">
-          <SettingRow icon="✨" label="Hands-Free Mode" description="Auto re-opens mic after AI finishes speaking"
-            right={<Toggle value={p.handsFree} onChange={p.onHandsFreeChange} />}
+        <div className="overflow-hidden rounded-2xl border border-[var(--va-border)] bg-[var(--va-surface)]">
+          <SettingRow
+            label="Hands-Free Mode"
+            description="Automatically re-open the mic after each reply"
+            right={
+              <Toggle
+                value={p.handsFree}
+                onChange={p.onHandsFreeChange}
+                label="Toggle hands-free mode"
+              />
+            }
           />
         </div>
       </div>
@@ -412,55 +449,64 @@ function VoiceAudioPane({ p }: { p: SettingsPanelProps }) {
 
 function AiChatPane({ p }: { p: SettingsPanelProps }) {
   return (
-    <div className="space-y-5">
-      <div className="flex items-center gap-3 p-3.5 rounded-2xl border border-emerald-500/20 bg-emerald-500/5 dark:bg-emerald-500/8">
-        <span className="text-2xl select-none">⚡</span>
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 mb-0.5">Active Model</p>
-          <p className="text-sm font-semibold text-slate-900 dark:text-white">{p.activeModel}</p>
-        </div>
+    <div className="space-y-6">
+      <div className="rounded-2xl border border-[var(--va-border)] bg-[var(--va-canvas)] px-4 py-3.5">
+        <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--va-muted)]">
+          Active Engine
+        </p>
+        <p className="mt-1 text-sm font-semibold text-[var(--va-ink)]">{p.activeModel}</p>
       </div>
 
       <div>
-        <SectionLabel>Conversation Mode</SectionLabel>
-        <div className="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-white/[0.03]">
+        <SectionLabel>Conversation Layout</SectionLabel>
+        <div className="grid grid-cols-3 gap-1 rounded-full border border-[var(--va-border)] bg-[var(--va-canvas)] p-1">
           {([
-            { id: "voice-only" as const, emoji: "🎙️", label: "Voice" },
-            { id: "voice-chat" as const, emoji: "💬", label: "Split" },
-            { id: "text-only"  as const, emoji: "⌨️", label: "Text" },
-          ]).map((m) => (
-            <button key={m.id} type="button" onClick={() => p.onModeChange(m.id)}
-              className={`flex flex-col items-center gap-0.5 py-2.5 rounded-xl text-xs font-medium cursor-pointer transition-all duration-200 ${
-                p.conversationMode === m.id
-                  ? "bg-white text-slate-900 dark:bg-zinc-800 dark:text-white shadow-sm"
-                  : "text-slate-500 hover:text-slate-800 dark:text-zinc-500 dark:hover:text-white"
-              }`}
-            >
-              <span className="text-base">{m.emoji}</span>
-              <span className="text-[10px]">{m.label}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div>
-        <SectionLabel>AI Persona</SectionLabel>
-        <div className="grid grid-cols-2 gap-2">
-          {PERSONA_OPTIONS.map((p2) => {
-            const isSel = p.selectedPersona === p2.id;
+            { id: "voice-only" as const, label: "Voice" },
+            { id: "voice-chat" as const, label: "Split" },
+            { id: "text-only" as const, label: "Text" },
+          ]).map((m) => {
+            const active = p.conversationMode === m.id;
             return (
-              <button key={p2.id} type="button" onClick={() => p.onPersonaChange(p2.id)}
-                className={`text-left p-3 rounded-xl border text-xs transition-all duration-200 cursor-pointer flex flex-col gap-1 ${
-                  isSel
-                    ? "border-emerald-500/50 bg-emerald-50 dark:bg-emerald-500/10 shadow-sm"
-                    : "border-slate-200 dark:border-white/5 bg-white dark:bg-white/[0.02] hover:border-slate-300 dark:hover:border-white/10 hover:bg-slate-50 dark:hover:bg-white/[0.04]"
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => p.onModeChange(m.id)}
+                className={`cursor-pointer rounded-full py-2 text-xs font-medium transition ${
+                  active
+                    ? "bg-[var(--va-ink)] text-[var(--va-canvas)]"
+                    : "text-[var(--va-muted)] hover:text-[var(--va-ink)]"
                 }`}
               >
-                <div className="flex items-center gap-1.5">
-                  <span className="text-base select-none">{p2.icon}</span>
-                  <span className={`font-semibold text-xs leading-tight ${isSel ? "text-emerald-800 dark:text-emerald-300" : "text-slate-800 dark:text-zinc-200"}`}>{p2.label}</span>
+                {m.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div>
+        <SectionLabel>Persona</SectionLabel>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {PERSONA_OPTIONS.map((opt) => {
+            const isSel = p.selectedPersona === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => p.onPersonaChange(opt.id)}
+                className={`cursor-pointer rounded-xl border p-3.5 text-left transition ${
+                  isSel
+                    ? "border-[var(--va-accent)] bg-[var(--va-accent)]/[0.06]"
+                    : "border-[var(--va-border)] bg-[var(--va-surface)] hover:bg-[var(--va-elevated)]"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className={`text-xs font-semibold ${isSel ? "text-[var(--va-accent)]" : "text-[var(--va-ink)]"}`}>
+                    {opt.label}
+                  </span>
+                  {isSel && <Check className="h-3.5 w-3.5 shrink-0 text-[var(--va-accent)]" />}
                 </div>
-                <p className="text-[10px] text-slate-500 dark:text-zinc-500 leading-tight">{p2.desc}</p>
+                <p className="mt-1 text-[11px] leading-snug text-[var(--va-muted)]">{opt.desc}</p>
               </button>
             );
           })}
@@ -472,57 +518,34 @@ function AiChatPane({ p }: { p: SettingsPanelProps }) {
 
 function AppearancePane({ p }: { p: SettingsPanelProps }) {
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div>
         <SectionLabel>Color Theme</SectionLabel>
-        <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.02] overflow-hidden">
+        <div className="overflow-hidden rounded-2xl border border-[var(--va-border)] bg-[var(--va-surface)]">
           <SettingRow
-            icon={p.isDark ? "🌙" : "☀️"}
-            label={p.isDark ? "Dark Mode Active" : "Light Mode Active"}
-            description="Toggle between light and dark color scheme"
+            label={p.isDark ? "Dark theme" : "Light theme"}
+            description="Switch between Voice Aura Light and Dark surfaces"
             right={<ThemeToggle />}
           />
         </div>
       </div>
 
       <div>
-        <SectionLabel>Interface Preview</SectionLabel>
-        <div className="rounded-2xl border border-slate-200 dark:border-white/10 overflow-hidden">
-          <div className={`p-4 transition-colors duration-500 ${p.isDark ? "bg-zinc-950" : "bg-slate-50"}`}>
-            <div className={`rounded-xl border p-3 mb-2.5 ${p.isDark ? "border-white/10 bg-zinc-900" : "border-slate-200 bg-white shadow-xs"}`}>
-              <div className="flex items-center gap-2 mb-2">
-                <div className="h-5 w-5 rounded-full bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center"><span className="text-[8px]">🤖</span></div>
-                <div className="h-2 w-16 rounded-full bg-slate-200 dark:bg-zinc-700" />
-              </div>
-              <div className="space-y-1">
-                <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-zinc-700" />
-                <div className="h-1.5 w-3/4 rounded-full bg-slate-200 dark:bg-zinc-700" />
-              </div>
+        <SectionLabel>Preview</SectionLabel>
+        <div className="overflow-hidden rounded-2xl border border-[var(--va-border)] bg-[var(--va-canvas)] p-4">
+          <div className="rounded-xl border border-[var(--va-border)] bg-[var(--va-surface)] p-3.5">
+            <p className="va-serif text-sm font-semibold text-[var(--va-ink)]">Voice Aura</p>
+            <p className="mt-1 text-xs text-[var(--va-muted)]">
+              Clean neutral surfaces, serif headings, and cobalt active states.
+            </p>
+            <div className="mt-3 flex items-center gap-2">
+              <span className="inline-flex h-6 items-center rounded-full bg-[var(--va-ink)] px-3 text-[10px] font-medium text-[var(--va-canvas)]">
+                Primary
+              </span>
+              <span className="inline-flex h-6 items-center rounded-full border border-[var(--va-accent)]/40 bg-[var(--va-accent)]/10 px-3 text-[10px] font-medium text-[var(--va-accent)]">
+                Active
+              </span>
             </div>
-            <div className="flex items-center gap-2">
-              <div className="h-7 w-7 rounded-full bg-sky-500/20 border border-sky-500/30 flex items-center justify-center"><span className="text-[8px]">👤</span></div>
-              <div className={`flex-1 h-7 rounded-xl border px-3 flex items-center ${p.isDark ? "border-white/10 bg-zinc-800" : "border-slate-200 bg-slate-100"}`}>
-                <div className="h-1.5 w-20 rounded-full bg-slate-300 dark:bg-zinc-600" />
-              </div>
-            </div>
-          </div>
-          <div className={`flex items-center justify-between px-4 py-2.5 border-t text-[11px] ${p.isDark ? "border-white/10 bg-zinc-900 text-zinc-500" : "border-slate-100 bg-white text-slate-500"}`}>
-            <span>Current theme</span>
-            <span className={`font-semibold ${p.isDark ? "text-white" : "text-slate-900"}`}>{p.isDark ? "Dark" : "Light"}</span>
-          </div>
-        </div>
-      </div>
-
-      <div>
-        <SectionLabel>Accent Color</SectionLabel>
-        <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.02] p-4">
-          <div className="flex items-center gap-3">
-            {["#10b981", "#06b6d4", "#8b5cf6", "#f59e0b", "#ef4444"].map((color, i) => (
-              <div key={color} title={color} style={{ backgroundColor: color }}
-                className={`h-7 w-7 rounded-full border-2 cursor-pointer transition-all hover:scale-110 active:scale-95 ${i === 0 ? "border-white dark:border-zinc-800 scale-110 ring-2 ring-emerald-500/40" : "border-transparent opacity-60 hover:opacity-90"}`}
-              />
-            ))}
-            <span className="text-[10px] text-slate-400 dark:text-zinc-500 ml-1">Emerald active</span>
           </div>
         </div>
       </div>
@@ -532,31 +555,54 @@ function AppearancePane({ p }: { p: SettingsPanelProps }) {
 
 function MemoryPane({ p }: { p: SettingsPanelProps }) {
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div>
         <SectionLabel>Memory Engine</SectionLabel>
-        <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.02] overflow-hidden">
-          <SettingRow icon="🧠" label="Semantic Memory"    description="Vector search — Qdrant Cloud"           right={<StatusBadge color="purple">Active</StatusBadge>} />
-          <SettingRow icon="⚡" label="Groq Distillation"  description="Background extraction of durable facts" right={<StatusBadge color="emerald">Enabled</StatusBadge>} />
-          <SettingRow icon="🔒" label="Privacy Guard"      description="Credentials & sensitive PII never stored" right={<StatusBadge color="sky">On</StatusBadge>} />
+        <div className="overflow-hidden rounded-2xl border border-[var(--va-border)] bg-[var(--va-surface)]">
+          <SettingRow
+            label="Semantic Memory"
+            description="Vector search via Qdrant Cloud"
+            right={<HairlineBadge accent>Active</HairlineBadge>}
+          />
+          <SettingRow
+            label="Fact Distillation"
+            description="Background extraction of durable facts"
+            right={<HairlineBadge>Enabled</HairlineBadge>}
+          />
+          <SettingRow
+            label="Privacy Guard"
+            description="Credentials and sensitive data are never stored"
+            right={<HairlineBadge>On</HairlineBadge>}
+          />
         </div>
       </div>
 
       <div>
-        <SectionLabel>Personalization</SectionLabel>
-        <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.02] overflow-hidden">
-          <SettingRow icon="📋" label="Conversation History" description="Per-session context via MongoDB" right={<span className="text-[10px] font-semibold text-slate-500 dark:text-zinc-400">Session</span>} />
-          <SettingRow icon="🎯" label="GraphRAG Grounding"   description="Political & fact-check knowledge graphs" right={<StatusBadge color="amber">Qdrant</StatusBadge>} />
+        <SectionLabel>Context</SectionLabel>
+        <div className="overflow-hidden rounded-2xl border border-[var(--va-border)] bg-[var(--va-surface)]">
+          <SettingRow
+            label="Conversation History"
+            description="Per-session context via MongoDB"
+            right={<HairlineBadge>Session</HairlineBadge>}
+          />
+          <SettingRow
+            label="Grounding Graph"
+            description="Structured fact-check and debate references"
+            right={<HairlineBadge>Qdrant</HairlineBadge>}
+          />
         </div>
       </div>
 
       {p.hasMessages && (
         <div>
-          <SectionLabel>Danger Zone</SectionLabel>
-          <button type="button" onClick={p.onClearHistory}
-            className="w-full py-3 px-4 rounded-2xl border border-red-500/30 bg-red-500/5 dark:bg-red-500/10 text-red-600 dark:text-red-400 text-sm font-semibold hover:bg-red-500/15 transition cursor-pointer flex items-center justify-center gap-2 active:scale-[0.98]"
+          <SectionLabel>Session Data</SectionLabel>
+          <button
+            type="button"
+            onClick={p.onClearHistory}
+            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-rose-500/35 bg-rose-500/5 py-2.5 px-4 text-xs font-medium text-rose-600 transition hover:bg-rose-500/10 dark:text-rose-400"
           >
-            <span>🗑️</span> Clear Conversation History
+            <Trash2 className="h-3.5 w-3.5" />
+            Clear conversation history
           </button>
         </div>
       )}
@@ -566,40 +612,56 @@ function MemoryPane({ p }: { p: SettingsPanelProps }) {
 
 function AboutPane({ p }: { p: SettingsPanelProps }) {
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div>
-        <SectionLabel>Active Tools</SectionLabel>
-        <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.02] overflow-hidden">
-          <SettingRow icon="🌐" label="Live Web Search"      description="Tavily / Brave real-time search"   right={<StatusBadge color="emerald">Enabled</StatusBadge>} />
-          <SettingRow icon="📄" label="Web Page Scraper"     description="Intelligent page extraction"       right={<StatusBadge color="emerald">Enabled</StatusBadge>} />
-          <SettingRow icon="🧮" label="Calculator & Tools"   description="Math, time, weather — real-time"  right={<StatusBadge color="emerald">Enabled</StatusBadge>} />
-          <SettingRow icon="🔄" label="WebSocket Streaming"  description="Sub-300ms audio pipeline"         right={<StatusBadge color="sky">Active</StatusBadge>} />
+        <SectionLabel>Capabilities</SectionLabel>
+        <div className="overflow-hidden rounded-2xl border border-[var(--va-border)] bg-[var(--va-surface)]">
+          <SettingRow label="Live Web Search" description="Real-time evidence retrieval" right={<HairlineBadge>Enabled</HairlineBadge>} />
+          <SettingRow label="Web Page Extraction" description="Structured source reading" right={<HairlineBadge>Enabled</HairlineBadge>} />
+          <SettingRow label="Calculator & Tools" description="Math, time, and weather lookups" right={<HairlineBadge>Enabled</HairlineBadge>} />
+          <SettingRow label="Streaming Pipeline" description="Low-latency duplex voice transport" right={<HairlineBadge accent>Active</HairlineBadge>} />
         </div>
       </div>
 
       <div>
-        <SectionLabel>Performance</SectionLabel>
-        <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.02] overflow-hidden">
-          <SettingRow icon="⚡" label="Model"       right={<span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">{p.activeModel}</span>} />
-          <SettingRow icon="🎙️" label="Voice Engine" right={<span className="text-xs font-semibold text-slate-700 dark:text-zinc-300 truncate max-w-[100px]">{p.selectedVoice.replace("aura-","").replace("-en","").replace("sarvam-","Sarvam ")}</span>} />
+        <SectionLabel>Session Diagnostics</SectionLabel>
+        <div className="overflow-hidden rounded-2xl border border-[var(--va-border)] bg-[var(--va-surface)]">
+          <SettingRow label="Model" right={<span className="font-mono text-xs font-medium text-[var(--va-ink)]">{p.activeModel}</span>} />
+          <SettingRow
+            label="Voice"
+            right={
+              <span className="max-w-[140px] truncate font-mono text-xs font-medium text-[var(--va-ink)]">
+                {p.selectedVoice.replace("aura-", "").replace("-en", "").replace("sarvam-", "Sarvam ")}
+              </span>
+            }
+          />
           {p.lastTtfa != null && (
-            <SettingRow icon="⏱️" label="Last TTFA" description="Time to first audio chunk"
-              right={<span className={`text-xs font-bold ${p.lastTtfa < 800 ? "text-emerald-600 dark:text-emerald-400" : p.lastTtfa < 1500 ? "text-amber-600 dark:text-amber-400" : "text-red-500"}`}>{p.lastTtfa}ms</span>}
+            <SettingRow
+              label="Last TTFA"
+              description="Time to first audio chunk"
+              right={<span className="font-mono text-xs font-semibold text-[var(--va-accent)]">{p.lastTtfa}ms</span>}
             />
           )}
         </div>
       </div>
 
-      <button type="button"
-        onClick={() => { p.onOpenDebateArena(); if (p.isMobile && p.onClose) p.onClose(); }}
-        className="w-full flex items-center justify-center gap-2 py-3.5 px-4 rounded-2xl border border-amber-500/40 bg-gradient-to-r from-amber-500/10 to-orange-500/10 text-amber-700 dark:text-amber-300 font-semibold text-sm hover:from-amber-500/20 hover:to-orange-500/20 transition cursor-pointer shadow-xs active:scale-[0.98]"
+      <button
+        type="button"
+        onClick={() => {
+          p.onOpenDebateArena();
+          if (p.isMobile && p.onClose) p.onClose();
+        }}
+        className="va-btn-primary flex w-full cursor-pointer items-center justify-center gap-2 py-2.5 px-4 text-xs font-medium"
       >
-        <span>⚔️</span> Open AI Debate Arena
+        <Swords className="h-3.5 w-3.5" />
+        Open AI Debate Arena
       </button>
 
-      <div className="text-center pt-1">
-        <p className="text-[11px] text-slate-400 dark:text-zinc-600">Chatly Voice AI • v2.0</p>
-        <p className="text-[10px] text-slate-300 dark:text-zinc-700 mt-0.5">Real-time voice intelligence with RAG & memory</p>
+      <div className="pt-1 text-center">
+        <p className="text-[11px] font-medium text-[var(--va-muted)]">Chatly Voice AI · v2.0</p>
+        <p className="mt-0.5 text-[11px] text-[var(--va-muted)] opacity-75">
+          Real-time voice intelligence with grounded research
+        </p>
       </div>
     </div>
   );
@@ -612,101 +674,89 @@ export default function SettingsPanel(props: SettingsPanelProps) {
   const { onClose } = props;
   const [activeCategory, setActiveCategory] = useState<CategoryId | null>(null);
 
+  const activeMeta = activeCategory ? CATEGORIES.find((c) => c.id === activeCategory) : null;
+
   function renderContent(id: CategoryId) {
     switch (id) {
-      case "account":     return <AccountPane p={props} />;
-      case "voice_audio": return <VoiceAudioPane p={props} />;
-      case "ai_chat":     return <AiChatPane p={props} />;
-      case "appearance":  return <AppearancePane p={props} />;
-      case "memory":      return <MemoryPane p={props} />;
-      case "about":       return <AboutPane p={props} />;
+      case "account":
+        return <AccountPane p={props} />;
+      case "voice_audio":
+        return <VoiceAudioPane p={props} />;
+      case "ai_chat":
+        return <AiChatPane p={props} />;
+      case "appearance":
+        return <AppearancePane p={props} />;
+      case "memory":
+        return <MemoryPane p={props} />;
+      case "about":
+        return <AboutPane p={props} />;
     }
   }
 
-  const Header = (
-    <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-white/10 mb-4 shrink-0">
-      <Link href="/" className="flex items-center gap-2.5" onClick={onClose}>
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-400 text-white font-bold shadow-md shadow-emerald-500/25 text-base">
-          🎙️
-        </div>
-        <div>
-          <span className="font-bold text-sm tracking-tight text-slate-900 dark:text-white block">Chatly AI</span>
-          <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold uppercase tracking-wider block">Settings</span>
-        </div>
-      </Link>
-      <div className="flex items-center gap-2">
-        <ThemeToggle />
-        {onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close settings"
-            className="p-2 rounded-xl text-slate-400 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white transition cursor-pointer hover:bg-slate-100 dark:hover:bg-white/5"
-          >
-            ✕
-          </button>
-        )}
-      </div>
-    </div>
-  );
-
   return (
-    <div className="flex flex-col h-full">
-      {Header}
-      <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
+    <div className="flex h-full min-h-0 flex-col">
+      {/* Header */}
+      <div className="mb-5 flex shrink-0 items-start justify-between gap-3 border-b border-[var(--va-border)] pb-4">
+        <div className="min-w-0">
+          <h2 className="va-serif text-xl font-semibold tracking-tight text-[var(--va-ink)] leading-tight">
+            {activeMeta ? activeMeta.label : "Settings"}
+          </h2>
+          <p className="mt-0.5 truncate text-xs text-[var(--va-muted)]">
+            {activeMeta ? activeMeta.description : "Configure voice, persona, theme and account"}
+          </p>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">
+          <ThemeToggle />
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close settings"
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[var(--va-border)] bg-[var(--va-surface)] text-[var(--va-muted)] transition hover:text-[var(--va-ink)]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Scrollable Body */}
+      <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
         {activeCategory === null ? (
-          /* Category list */
-          <div className="space-y-2 pb-6">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-600 px-1 mb-2">
-              Categories
-            </p>
+          <div className="space-y-1.5 pb-6">
             {CATEGORIES.map((cat) => {
-              const a = ACCENT[cat.accent];
+              const Icon = cat.Icon;
               return (
                 <button
                   key={cat.id}
                   type="button"
                   onClick={() => setActiveCategory(cat.id)}
-                  className="flex items-center gap-3.5 w-full px-4 py-3.5 rounded-2xl border border-slate-200 dark:border-white/[0.07] bg-white dark:bg-white/[0.02] hover:bg-slate-50 dark:hover:bg-white/[0.04] cursor-pointer transition-all active:scale-[0.98] group shadow-2xs"
+                  className="group flex w-full cursor-pointer items-center gap-3.5 rounded-xl border border-[var(--va-border)] bg-[var(--va-surface)] px-4 py-3.5 text-left transition hover:bg-[var(--va-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--va-accent)]"
                 >
-                  <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${a.iconBg} text-xl transition-transform group-hover:scale-105`}>
-                    {cat.icon}
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--va-border)] bg-[var(--va-canvas)] text-[var(--va-ink)]">
+                    <Icon className="h-4 w-4" />
                   </span>
-                  <div className="min-w-0 flex-1 text-left">
-                    <p className="text-sm font-semibold text-slate-900 dark:text-white">{cat.label}</p>
-                    <p className="text-[11px] text-slate-500 dark:text-zinc-500 truncate">{cat.description}</p>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium text-[var(--va-ink)]">{cat.label}</p>
+                    <p className="truncate text-xs text-[var(--va-muted)]">{cat.description}</p>
                   </div>
-                  <span className="text-slate-300 dark:text-zinc-600 text-base transition-transform group-hover:translate-x-1">›</span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-[var(--va-muted)] transition-transform group-hover:translate-x-0.5" />
                 </button>
               );
             })}
           </div>
         ) : (
-          /* Content pane */
           <div className="pb-6">
-            <div className="flex items-center justify-between mb-5 pb-3 border-b border-slate-100 dark:border-white/5">
-              <button
-                type="button"
-                onClick={() => setActiveCategory(null)}
-                className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer flex items-center gap-1.5 px-2 py-1 rounded-lg hover:bg-emerald-500/10 transition"
-              >
-                <span>‹</span>
-                <span>All Categories</span>
-              </button>
-              {(() => {
-                const cat = CATEGORIES.find((c) => c.id === activeCategory)!;
-                const a = ACCENT[cat.accent];
-                return (
-                  <h2 className={`text-xs font-bold ${a.text} flex items-center gap-1.5`}>
-                    <span>{cat.icon}</span>
-                    <span>{cat.label}</span>
-                  </h2>
-                );
-              })()}
-            </div>
-            <div key={activeCategory} className="animate-in fade-in slide-in-from-right-2 duration-200">
-              {renderContent(activeCategory)}
-            </div>
+            <button
+              type="button"
+              onClick={() => setActiveCategory(null)}
+              className="mb-5 inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-[var(--va-muted)] transition hover:text-[var(--va-ink)]"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+              All settings
+            </button>
+            {renderContent(activeCategory)}
           </div>
         )}
       </div>

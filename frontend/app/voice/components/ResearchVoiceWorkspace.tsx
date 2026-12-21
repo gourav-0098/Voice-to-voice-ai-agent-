@@ -164,12 +164,13 @@ export function ResearchVoiceWorkspace({
       {/* Top Research Status & Acoustic Playback Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--va-border)] bg-[var(--va-surface-muted)]/40 px-4 py-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-[var(--va-border)] bg-[var(--va-surface)]">
+          <div className="flex h-11 w-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[var(--va-border)] bg-[var(--va-surface)] px-1">
             <VisualizerCanvas
               state={pipelineState}
               analyserNode={analyserNode}
               isDark={isDark}
-              size={48}
+              width={88}
+              height={38}
             />
           </div>
           <div className="min-w-0">

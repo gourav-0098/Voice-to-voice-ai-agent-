@@ -2194,10 +2194,13 @@ export default function VoicePage() {
       {mobileDrawerOpen && (
         <div className="fixed inset-0 z-50 overflow-hidden">
           <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity animate-in fade-in duration-200"
+            className="fixed inset-0 bg-black/35 transition-opacity animate-in fade-in duration-150"
             onClick={() => setMobileDrawerOpen(false)}
           />
-          <div className="fixed inset-y-0 right-0 w-full max-w-md sm:max-w-lg p-5 overflow-hidden border-l border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-950 shadow-2xl flex flex-col z-10 animate-in slide-in-from-right duration-300">
+          <div
+            data-theme={isDark ? "dark" : "light"}
+            className="va-shell fixed inset-y-0 right-0 z-10 flex w-full max-w-md flex-col overflow-hidden border-l border-[var(--va-border)] bg-[var(--va-surface)] text-[var(--va-ink)] p-5 sm:max-w-[440px] sm:p-6 animate-in slide-in-from-right duration-200"
+          >
             <SettingsPanel
               {...settingsPanelProps}
               onClose={() => setMobileDrawerOpen(false)}
@@ -2299,10 +2302,10 @@ export default function VoicePage() {
                       ? "bg-white text-emerald-600 shadow-xs dark:bg-zinc-800 dark:text-emerald-400"
                       : "text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white"
                   }`}
-                  title="Gemini Live (Persona) — Ultra-low latency native bidirectional voice over /ws/live"
+                  title="Persona Mode — Real-time bidirectional voice"
                 >
                   <span>⚡</span>
-                  <span>Gemini Live (Persona)</span>
+                  <span>Persona</span>
                 </button>
                 <button
                   type="button"
@@ -2317,36 +2320,6 @@ export default function VoicePage() {
                   <span>🔬</span>
                   <span>Research Mode (Cascade)</span>
                 </button>
-              </div>
-
-              {/* Explicit Mode Indicator Badge */}
-              <div
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold transition shadow-xs ${
-                  isPersonaMode
-                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:border-emerald-400/30 dark:bg-emerald-400/10 dark:text-emerald-300"
-                    : "border-blue-500/30 bg-blue-500/10 text-blue-700 dark:border-blue-400/30 dark:bg-blue-400/10 dark:text-blue-300"
-                }`}
-              >
-                <span className="relative flex h-2 w-2">
-                  <span
-                    className={`absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                      isPersonaMode ? "bg-emerald-400 animate-ping" : "bg-blue-400"
-                    }`}
-                  />
-                  <span
-                    className={`relative inline-flex h-2 w-2 rounded-full ${
-                      isPersonaMode ? "bg-emerald-500" : "bg-blue-500"
-                    }`}
-                  />
-                </span>
-                <span className="font-bold">
-                  {isPersonaMode ? "Gemini Live" : "Research Mode"}
-                </span>
-                <span className="text-[10px] opacity-75 font-normal">
-                  {isPersonaMode
-                    ? `• ${geminiLive.connectionState === "connected" ? (effectiveAiSpeaking ? "Speaking 24kHz" : effectiveListening ? "Listening 16kHz" : voiceMuted ? "Muted" : "Ready") : geminiLive.connectionState}`
-                    : "• Cascade STT/RAG/TTS"}
-                </span>
               </div>
 
               {/* Effort */}
@@ -2496,8 +2469,14 @@ export default function VoicePage() {
                   personaLabel={activePersonaMeta.label}
                   connectionLabel={
                     geminiLive.connectionState === "connected"
-                      ? "Gemini Live · Duplex 16kHz/24kHz"
-                      : `Session · ${geminiLive.connectionState}`
+                      ? "Real-time duplex audio"
+                      : geminiLive.connectionState === "connecting"
+                      ? "Connecting…"
+                      : geminiLive.connectionState === "reconnecting"
+                      ? "Reconnecting…"
+                      : geminiLive.connectionState === "error"
+                      ? "Connection error"
+                      : "Standby"
                   }
                   interimText={interimText}
                   aiResponse={aiResponse}

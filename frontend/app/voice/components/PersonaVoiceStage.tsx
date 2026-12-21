@@ -40,63 +40,6 @@ interface PersonaVoiceStageProps {
   onRetryConnection?: () => void;
 }
 
-function CenterStateGlyph({ state }: { state: VisualizerState }) {
-  const norm = normalizeVisualizerState(state);
-
-  if (norm === "listening") {
-    return (
-      <svg className="h-6 w-6 text-[var(--va-accent)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-        <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-        <line x1="12" x2="12" y1="19" y2="22" />
-      </svg>
-    );
-  }
-
-  if (norm === "speaking") {
-    return (
-      <svg className="h-6 w-6 text-[var(--va-accent)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-        <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-        <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-      </svg>
-    );
-  }
-
-  if (norm === "interrupted") {
-    return (
-      <svg className="h-5 w-5 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-        <rect x="6" y="6" width="12" height="12" rx="2" />
-      </svg>
-    );
-  }
-
-  if (norm === "mic_denied" || norm === "error") {
-    return (
-      <svg className="h-5 w-5 text-rose-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-        <line x1="2" x2="22" y1="2" y2="22" />
-        <path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2" />
-        <path d="M5 10v2a7 7 0 0 0 12 5" />
-        <path d="M15 9.34V5a3 3 0 0 0-5.68-1.33" />
-      </svg>
-    );
-  }
-
-  if (norm === "connecting" || norm === "reconnecting" || norm === "processing") {
-    return (
-      <span className="h-2.5 w-2.5 rounded-full bg-[var(--va-accent)] animate-pulse" />
-    );
-  }
-
-  return (
-    <svg className="h-5 w-5 text-[var(--va-ink-muted)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-      <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-      <line x1="12" x2="12" y1="19" y2="22" />
-    </svg>
-  );
-}
-
 export function PersonaVoiceStage({
   pipelineState,
   pipelineUi,
@@ -156,24 +99,16 @@ export function PersonaVoiceStage({
         </button>
       </div>
 
-      {/* Central Audio-Reactive Acoustic Field */}
-      <div className="relative z-10 my-4 flex items-center justify-center sm:my-6">
-        <div className="relative flex h-[272px] w-[272px] items-center justify-center sm:h-[312px] sm:w-[312px]">
+      {/* Central Projected Silk Mesh Acoustic Veil */}
+      <div className="relative z-10 my-5 flex w-full items-center justify-center sm:my-7">
+        <div className="relative flex h-[176px] w-full max-w-[520px] items-center justify-center sm:h-[236px]">
           <VisualizerCanvas
             state={pipelineState}
             analyserNode={analyserNode}
             isDark={isDark}
-            size={280}
+            width={520}
+            height={236}
           />
-          <div
-            className="pointer-events-none absolute flex h-14 w-14 items-center justify-center rounded-full border border-[var(--va-border)] bg-[var(--va-surface)]/90 shadow-xs backdrop-blur-xs transition-transform duration-200"
-            style={{
-              transform:
-                norm === "listening" || norm === "speaking" ? "scale(1.04)" : "scale(1)",
-            }}
-          >
-            <CenterStateGlyph state={pipelineState} />
-          </div>
         </div>
       </div>
 
