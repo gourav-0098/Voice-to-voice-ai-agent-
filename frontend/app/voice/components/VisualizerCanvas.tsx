@@ -33,6 +33,21 @@ export function normalizeVisualizerState(state: VisualizerState): NormalizedVisu
   return state;
 }
 
+export function shouldAnimateState(
+  state: NormalizedVisualizerState,
+  hasAnalyser: boolean,
+  reducedMotion: boolean
+): boolean {
+  if (reducedMotion) return false;
+  if (state === "connecting" || state === "reconnecting" || state === "processing") {
+    return true;
+  }
+  if ((state === "listening" || state === "speaking") && hasAnalyser) {
+    return true;
+  }
+  return false;
+}
+
 interface VisualizerCanvasProps {
   state: VisualizerState;
   analyserNode: AnalyserNode | null;
@@ -195,29 +210,9 @@ export default function VisualizerCanvas({
   const animFrameRef = useRef<number | null>(null);
   const smoothedBinsRef = useRef<Float32Array>(new Float32Array(64));
   const smoothedRmsRef = useRef<number>(0);
+  const phaseRef = useRef<number>(0);
 
-  // Keep latest props in refs so a single RAF loop runs smoothly without restarts
-  const stateRef = useRef<NormalizedVisualizerState>(normalizeVisualizerState(state));
-  const analyserRef = useRef<AnalyserNode | null>(analyserNode);
-  const isDarkRef = useRef<boolean>(isDark);
-
-  useEffect(() => {
-    const next = normalizeVisualizerState(state);
-    stateRef.current = next;
-    // Immediately clear stale smoothed audio when interrupted, idle, or disconnected
-    if (next === "interrupted" || next === "disconnected" || next === "mic_denied" || next === "error") {
-      smoothedBinsRef.current.fill(0);
-      smoothedRmsRef.current = 0;
-    }
-  }, [state]);
-
-  useEffect(() => {
-    analyserRef.current = analyserNode;
-  }, [analyserNode]);
-
-  useEffect(() => {
-    isDarkRef.current = isDark;
-  }, [isDark]);
+  const normalizedState = normalizeVisualizerState(state);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -226,14 +221,26 @@ export default function VisualizerCanvas({
     if (!ctx) return;
 
     const dpr = typeof window !== "undefined" ? Math.min(window.devicePixelRatio || 1, 2) : 1;
-    canvas.width = size * dpr;
-    canvas.height = size * dpr;
+    const targetW = Math.round(size * dpr);
+    const targetH = Math.round(size * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const reducedMotion =
-      typeof window !== "undefined" &&
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const mediaQuery =
+      typeof window !== "undefined" && typeof window.matchMedia === "function"
+        ? window.matchMedia("(prefers-reduced-motion: reduce)")
+        : null;
+    let reducedMotion = mediaQuery?.matches ?? false;
+
+    // Immediately clear stale smoothed audio when not in an active audio state
+    const isAudioState = normalizedState === "listening" || normalizedState === "speaking";
+    if (!isAudioState || !analyserNode) {
+      smoothedBinsRef.current.fill(0);
+      smoothedRmsRef.current = 0;
+    }
 
     const cx = size / 2;
     const cy = size / 2;
@@ -241,8 +248,7 @@ export default function VisualizerCanvas({
     const numPoints = 64;
     const freqData = new Uint8Array(128);
     const timeData = new Uint8Array(128);
-
-    let phase = 0;
+    const palette = getPalette(normalizedState, isDark);
 
     const drawSmoothClosedCurve = (points: Array<{ x: number; y: number }>) => {
       if (points.length < 3) return;
@@ -260,27 +266,26 @@ export default function VisualizerCanvas({
       ctx.closePath();
     };
 
-    const render = () => {
+    const drawFrame = () => {
       ctx.clearRect(0, 0, size, size);
 
-      const activeState = stateRef.current;
-      const analyser = analyserRef.current;
-      const palette = getPalette(activeState, isDarkRef.current);
-
-      if (!reducedMotion) {
-        phase += activeState === "speaking" ? 0.026 : activeState === "listening" ? 0.02 : 0.012;
+      const animate = shouldAnimateState(normalizedState, Boolean(analyserNode), reducedMotion);
+      if (animate) {
+        phaseRef.current +=
+          normalizedState === "speaking" ? 0.026 : normalizedState === "listening" ? 0.02 : 0.016;
       }
+      const phase = phaseRef.current;
 
-      // 1. Sample real audio from AnalyserNode when listening or speaking
+      // 1. Sample real audio from AnalyserNode only when listening or speaking
       let rawRms = 0;
-      const isAudioActive = activeState === "listening" || activeState === "speaking";
+      const hasLiveAudio = isAudioState && Boolean(analyserNode);
 
-      if (isAudioActive && analyser) {
-        const binCount = Math.min(analyser.frequencyBinCount, freqData.length);
+      if (hasLiveAudio && analyserNode) {
+        const binCount = Math.min(analyserNode.frequencyBinCount, freqData.length);
         const freqSlice = freqData.subarray(0, binCount);
         const timeSlice = timeData.subarray(0, binCount);
-        analyser.getByteFrequencyData(freqSlice);
-        analyser.getByteTimeDomainData(timeSlice);
+        analyserNode.getByteFrequencyData(freqSlice);
+        analyserNode.getByteTimeDomainData(timeSlice);
 
         let sumSq = 0;
         for (let i = 0; i < binCount; i++) {
@@ -289,12 +294,12 @@ export default function VisualizerCanvas({
         }
         rawRms = Math.sqrt(sumSq / Math.max(1, binCount));
 
-        // Noise gate: return cleanly to calm when silent
+        // Noise gate: settle cleanly to calm when silent
         const gatedRms = rawRms < 0.012 ? 0 : Math.min(1, rawRms * 3.4);
         smoothedRmsRef.current = smoothedRmsRef.current * 0.78 + gatedRms * 0.22;
+        if (smoothedRmsRef.current < 0.002) smoothedRmsRef.current = 0;
 
         for (let i = 0; i < numPoints; i++) {
-          // Mirror half-spectrum cleanly around the circle
           const halfIdx = i < numPoints / 2 ? i : numPoints - 1 - i;
           const binIdx = Math.min(
             binCount - 1,
@@ -302,30 +307,25 @@ export default function VisualizerCanvas({
           );
           const mag = rawRms < 0.012 ? 0 : freqSlice[binIdx] / 255;
           smoothedBinsRef.current[i] = smoothedBinsRef.current[i] * 0.72 + mag * 0.28;
-        }
-      } else {
-        // Decay smoothly to zero when not actively capturing/playing audio
-        smoothedRmsRef.current *= 0.82;
-        for (let i = 0; i < numPoints; i++) {
-          smoothedBinsRef.current[i] *= 0.82;
+          if (smoothedBinsRef.current[i] < 0.002) smoothedBinsRef.current[i] = 0;
         }
       }
 
       const rms = smoothedRmsRef.current;
 
-      // 2. Polar halftone dot-matrix field (Voice Aura signature geometry)
+      // 2. Polar halftone dot-matrix field
       const dotRings = [
         { radius: baseR * 1.38, count: 36, baseSize: 1.25 },
         { radius: baseR * 1.56, count: 48, baseSize: 1.05 },
       ];
       for (let rIdx = 0; rIdx < dotRings.length; rIdx++) {
         const ring = dotRings[rIdx];
-        const rotation = reducedMotion ? 0 : phase * (rIdx === 0 ? 0.15 : -0.1);
+        const rotation = animate ? phase * (rIdx === 0 ? 0.15 : -0.1) : 0;
         for (let i = 0; i < ring.count; i++) {
           const angle = (i / ring.count) * Math.PI * 2 + rotation;
           const binIdx = Math.floor((i / ring.count) * numPoints) % numPoints;
           const binAmp = smoothedBinsRef.current[binIdx];
-          const radialPush = isAudioActive ? binAmp * (rIdx === 0 ? 14 : 18) : 0;
+          const radialPush = hasLiveAudio ? binAmp * (rIdx === 0 ? 14 : 18) : 0;
           const r = ring.radius + radialPush;
           const x = cx + Math.cos(angle) * r;
           const y = cy + Math.sin(angle) * r;
@@ -341,7 +341,7 @@ export default function VisualizerCanvas({
       ctx.save();
       ctx.strokeStyle = palette.ring;
       ctx.lineWidth = 1;
-      if (activeState === "reconnecting" || activeState === "disconnected") {
+      if (normalizedState === "reconnecting" || normalizedState === "disconnected") {
         ctx.setLineDash([4, 6]);
       }
       ctx.beginPath();
@@ -350,10 +350,9 @@ export default function VisualizerCanvas({
       ctx.restore();
 
       // 4. State-specific centerpiece geometry
-      if (activeState === "connecting" || activeState === "reconnecting") {
-        // Restrained sweeping arc for handshake/reconnection
+      if (normalizedState === "connecting" || normalizedState === "reconnecting") {
         const startAngle = reducedMotion ? -Math.PI / 2 : phase * 2.2;
-        const arcSpan = activeState === "connecting" ? Math.PI * 1.15 : Math.PI * 0.8;
+        const arcSpan = normalizedState === "connecting" ? Math.PI * 1.15 : Math.PI * 0.8;
         ctx.save();
         ctx.strokeStyle = palette.primary;
         ctx.lineWidth = 2.2;
@@ -368,8 +367,7 @@ export default function VisualizerCanvas({
         ctx.arc(cx, cy, baseR * 0.84, -startAngle * 0.7, -startAngle * 0.7 + Math.PI * 0.75);
         ctx.stroke();
         ctx.restore();
-      } else if (activeState === "processing") {
-        // Counter-rotating precision geometric rings
+      } else if (normalizedState === "processing") {
         const rot = reducedMotion ? 0 : phase * 1.4;
         for (let layer = 0; layer < 2; layer++) {
           const pts: Array<{ x: number; y: number }> = [];
@@ -386,8 +384,7 @@ export default function VisualizerCanvas({
           ctx.lineWidth = layer === 0 ? 2 : 1.25;
           ctx.stroke();
         }
-      } else if (activeState === "interrupted") {
-        // Crisp muted horizontal bar inside a settled circle
+      } else if (normalizedState === "interrupted") {
         ctx.strokeStyle = palette.primary;
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -401,8 +398,7 @@ export default function VisualizerCanvas({
         ctx.moveTo(cx - baseR * 0.34, cy);
         ctx.lineTo(cx + baseR * 0.34, cy);
         ctx.stroke();
-      } else if (activeState === "mic_denied" || activeState === "error") {
-        // Broken alert ring with diagonal slash
+      } else if (normalizedState === "mic_denied" || normalizedState === "error") {
         ctx.strokeStyle = palette.primary;
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -415,8 +411,7 @@ export default function VisualizerCanvas({
         ctx.moveTo(cx - baseR * 0.28, cy - baseR * 0.28);
         ctx.lineTo(cx + baseR * 0.28, cy + baseR * 0.28);
         ctx.stroke();
-      } else if (activeState === "disconnected") {
-        // Quiet static dashed ring
+      } else if (normalizedState === "disconnected") {
         ctx.save();
         ctx.strokeStyle = palette.primary;
         ctx.lineWidth = 1.5;
@@ -426,8 +421,8 @@ export default function VisualizerCanvas({
         ctx.stroke();
         ctx.restore();
       } else {
-        // IDLE, LISTENING, SPEAKING: layered organic frequency ribbons + inner ticks
-        const ribbons = activeState === "idle" ? 2 : 3;
+        // IDLE, LISTENING, SPEAKING: clean layered rings (zero fake waves when silent or without analyser)
+        const ribbons = normalizedState === "idle" ? 2 : 3;
         for (let rIdx = 0; rIdx < ribbons; rIdx++) {
           const pts: Array<{ x: number; y: number }> = [];
           const ribbonScale = 1 - rIdx * 0.08;
@@ -437,18 +432,12 @@ export default function VisualizerCanvas({
             const angle = (i / numPoints) * Math.PI * 2;
             const binAmp = smoothedBinsRef.current[i];
 
-            // Calm subtle breath in idle; real FFT displacement in listening/speaking
-            const idleWave =
-              activeState === "idle" && !reducedMotion
-                ? Math.sin(angle * 3 + phase + phaseShift) * 1.8
-                : 0;
-
-            const audioWave = isAudioActive
-              ? binAmp * (activeState === "speaking" ? 30 : 24) * (1 - rIdx * 0.22) +
+            const audioWave = hasLiveAudio
+              ? binAmp * (normalizedState === "speaking" ? 30 : 24) * (1 - rIdx * 0.22) +
                 Math.sin(angle * 4 - phase * 1.5 + phaseShift) * rms * 8
               : 0;
 
-            const r = baseR * ribbonScale + idleWave + audioWave;
+            const r = baseR * ribbonScale + audioWave;
             pts.push({
               x: cx + Math.cos(angle) * r,
               y: cy + Math.sin(angle) * r,
@@ -466,8 +455,7 @@ export default function VisualizerCanvas({
           }
         }
 
-        // Radial acoustic ticks (only visible when real audio is above noise gate)
-        if (isAudioActive && rms > 0.015) {
+        if (hasLiveAudio && rms > 0.015) {
           ctx.strokeStyle = palette.primary;
           ctx.lineWidth = 1.5;
           ctx.lineCap = "round";
@@ -498,20 +486,40 @@ export default function VisualizerCanvas({
       ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
       ctx.stroke();
 
-      if (!reducedMotion) {
-        animFrameRef.current = requestAnimationFrame(render);
+      if (animate) {
+        animFrameRef.current = requestAnimationFrame(drawFrame);
+      } else {
+        animFrameRef.current = null;
       }
     };
 
-    render();
-
-    return () => {
+    const stopLoop = () => {
       if (animFrameRef.current !== null) {
         cancelAnimationFrame(animFrameRef.current);
         animFrameRef.current = null;
       }
     };
-  }, [size]);
+
+    const onMotionChange = (ev: MediaQueryListEvent) => {
+      reducedMotion = ev.matches;
+      stopLoop();
+      drawFrame();
+    };
+
+    if (mediaQuery && typeof mediaQuery.addEventListener === "function") {
+      mediaQuery.addEventListener("change", onMotionChange);
+    }
+
+    stopLoop();
+    drawFrame();
+
+    return () => {
+      stopLoop();
+      if (mediaQuery && typeof mediaQuery.removeEventListener === "function") {
+        mediaQuery.removeEventListener("change", onMotionChange);
+      }
+    };
+  }, [normalizedState, isDark, size, analyserNode]);
 
   return (
     <canvas

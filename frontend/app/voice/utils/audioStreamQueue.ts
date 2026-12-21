@@ -8,7 +8,8 @@ export interface AudioChunkItem {
 /**
  * Pipelined Audio Stream Queue for Sub-300ms Seamless Voice Playback.
  * Ensures strict in-order sequential playback, zero freezing via playback watchdogs,
- * dynamic format handling (MP3 vs WAV), and smooth audio gap bridging.
+ * dynamic format handling (MP3 vs WAV), smooth audio gap bridging, and a single
+ * shared Web Audio AnalyserNode for genuine speaker-output visualization.
  */
 export class AudioStreamQueue {
   private chunksMap = new Map<number, AudioChunkItem>();
@@ -17,11 +18,73 @@ export class AudioStreamQueue {
   private currentAudio: HTMLAudioElement | null = null;
   private watchdogTimer: any = null;
   private waitMissingTimer: any = null;
+  private audioContext: AudioContext | null = null;
+  private analyserNode: AnalyserNode | null = null;
+  private sourceNodes = new WeakMap<HTMLAudioElement, MediaElementAudioSourceNode>();
   public onStartSpeaking?: () => void;
   public onStopSpeaking?: () => void;
   public onChunkStart?: (chunk: { index: number; text: string }) => void;
 
   private volume: number = 1.0;
+
+  public getAnalyser(): AnalyserNode | null {
+    return this.analyserNode;
+  }
+
+  private ensureAnalyser(): AnalyserNode | null {
+    if (typeof window === "undefined") return null;
+    try {
+      if (!this.audioContext) {
+        const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+        if (!AudioCtx) return null;
+        this.audioContext = new AudioCtx();
+      }
+      if (!this.analyserNode && this.audioContext) {
+        const analyser = this.audioContext.createAnalyser();
+        analyser.fftSize = 256;
+        analyser.smoothingTimeConstant = 0.8;
+        analyser.connect(this.audioContext.destination);
+        this.analyserNode = analyser;
+      }
+      if (this.audioContext.state === "suspended") {
+        this.audioContext.resume().catch(() => {});
+      }
+      return this.analyserNode;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /**
+   * Connects an HTMLAudioElement to the shared speaker AnalyserNode exactly once.
+   * Safe to call in environments without Web Audio (returns null; playback continues).
+   */
+  public attachAudioElement(audio: HTMLAudioElement | null): AnalyserNode | null {
+    if (!audio) return null;
+    const analyser = this.ensureAnalyser();
+    if (!analyser || !this.audioContext) return null;
+    try {
+      if (!this.sourceNodes.has(audio)) {
+        const source = this.audioContext.createMediaElementSource(audio);
+        source.connect(analyser);
+        this.sourceNodes.set(audio, source);
+      }
+      return analyser;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  private detachAudioElement(audio: HTMLAudioElement | null) {
+    if (!audio) return;
+    const source = this.sourceNodes.get(audio);
+    if (source) {
+      try {
+        source.disconnect();
+      } catch (_) {}
+      this.sourceNodes.delete(audio);
+    }
+  }
 
   public setVolume(vol: number) {
     this.volume = Math.max(0, Math.min(1, vol));
@@ -119,6 +182,7 @@ export class AudioStreamQueue {
     this.isPlaying = true;
     item.audio.volume = this.volume;
     this.currentAudio = item.audio;
+    this.attachAudioElement(item.audio);
 
     if (this.onStartSpeaking) this.onStartSpeaking();
     if (this.onChunkStart) this.onChunkStart({ index: item.index, text: item.text });
@@ -127,6 +191,7 @@ export class AudioStreamQueue {
       this.clearWatchdog();
       item.audio.onended = null;
       item.audio.onerror = null;
+      this.detachAudioElement(item.audio);
       this.nextPlayIndex++;
       this.checkAndPlayNext();
     };
@@ -160,15 +225,33 @@ export class AudioStreamQueue {
     this.chunksMap.clear();
 
     if (this.currentAudio) {
-      try {
-        this.currentAudio.pause();
-        this.currentAudio.currentTime = 0;
-        this.currentAudio.src = "";
-      } catch (_) {}
+      const audio = this.currentAudio;
       this.currentAudio = null;
+      this.detachAudioElement(audio);
+      try {
+        audio.pause();
+        audio.currentTime = 0;
+        audio.src = "";
+      } catch (_) {}
     }
     this.isPlaying = false;
     this.nextPlayIndex = 0;
     if (this.onStopSpeaking) this.onStopSpeaking();
+  }
+
+  dispose() {
+    this.stop();
+    if (this.analyserNode) {
+      try {
+        this.analyserNode.disconnect();
+      } catch (_) {}
+      this.analyserNode = null;
+    }
+    if (this.audioContext) {
+      try {
+        this.audioContext.close().catch(() => {});
+      } catch (_) {}
+      this.audioContext = null;
+    }
   }
 }

@@ -303,17 +303,8 @@ export default function VoicePage() {
   const [isFactCheckHudEnabled, setIsFactCheckHudEnabled] = useState<boolean>(true);
 
   // Operating Modes: PERSONA (Gemini Live /ws/live) vs RESEARCH (Cascade /ws/voice)
-  const [operatingMode, setOperatingMode] = useState<"PERSONA" | "RESEARCH" | "FAST" | "SEARCH">(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("chatly_operating_mode");
-      if (saved === "PERSONA" || saved === "FAST") return "PERSONA";
-      if (saved === "RESEARCH" || saved === "SEARCH") return "RESEARCH";
-      if (saved === "THINKING") return "RESEARCH";
-      const legacy = localStorage.getItem("chatly_thinking_mode");
-      if (legacy === "true") return "RESEARCH";
-    }
-    return "PERSONA";
-  });
+  // Initialized deterministically for SSR/hydration parity; persisted value restored in useEffect.
+  const [operatingMode, setOperatingMode] = useState<"PERSONA" | "RESEARCH" | "FAST" | "SEARCH">("PERSONA");
   const operatingModeRef = useRef<"PERSONA" | "RESEARCH" | "FAST" | "SEARCH">(operatingMode);
 
   const isPersonaMode = operatingMode === "PERSONA" || operatingMode === "FAST";
@@ -322,13 +313,7 @@ export default function VoicePage() {
   const isResearchModeRef = useRef<boolean>(isResearchMode);
 
   // Global Effort Control shared by both modes: LOW, MEDIUM, HIGH, MAX
-  const [effortLevel, setEffortLevel] = useState<"LOW" | "MEDIUM" | "HIGH" | "MAX">(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("chatly_effort_level");
-      if (saved === "LOW" || saved === "MEDIUM" || saved === "HIGH" || saved === "MAX") return saved as any;
-    }
-    return "MEDIUM";
-  });
+  const [effortLevel, setEffortLevel] = useState<"LOW" | "MEDIUM" | "HIGH" | "MAX">("MEDIUM");
   const effortLevelRef = useRef<"LOW" | "MEDIUM" | "HIGH" | "MAX">(effortLevel);
 
   const [currentThinkingSteps, setCurrentThinkingSteps] = useState<ThinkingStep[]>([]);
@@ -671,7 +656,7 @@ export default function VoicePage() {
         setActiveAnalyser(null);
       } else if (isAiSpeaking) {
         setPipelineState("speaking");
-        setActiveAnalyser(speakerAnalyserRef.current || micAnalyserRef.current);
+        setActiveAnalyser(audioQueueRef.current.getAnalyser() || speakerAnalyserRef.current || null);
       } else if (isAiLoading) {
         setPipelineState("processing");
         setActiveAnalyser(null);
@@ -708,8 +693,12 @@ export default function VoicePage() {
   useEffect(() => {
     const queue = audioQueueRef.current;
     queue.onStartSpeaking = () => {
+      speakerAnalyserRef.current = queue.getAnalyser();
       setIsAiSpeaking(true);
       setPipelineState("speaking");
+      if (!isPersonaModeRef.current) {
+        setActiveAnalyser(speakerAnalyserRef.current || null);
+      }
       stopListeningRef.current(false);
       latencyLoggerRef.current.markFirstAudio();
     };
@@ -724,13 +713,30 @@ export default function VoicePage() {
     return () => {
       queue.onStartSpeaking = undefined;
       queue.onStopSpeaking = undefined;
-      queue.stop();
+      queue.dispose();
+      speakerAnalyserRef.current = null;
+      if (interruptedTimerRef.current) {
+        window.clearTimeout(interruptedTimerRef.current);
+        interruptedTimerRef.current = null;
+      }
     };
   }, []);
 
-  // Preferences synchronization
+  // Preferences synchronization (runs after hydration to avoid SSR mismatches)
   useEffect(() => {
     if (typeof window !== "undefined") {
+      const savedOperatingMode = localStorage.getItem("chatly_operating_mode");
+      if (savedOperatingMode === "PERSONA" || savedOperatingMode === "FAST") {
+        setOperatingMode("PERSONA");
+      } else if (savedOperatingMode === "RESEARCH" || savedOperatingMode === "SEARCH" || savedOperatingMode === "THINKING") {
+        setOperatingMode("RESEARCH");
+      } else if (localStorage.getItem("chatly_thinking_mode") === "true") {
+        setOperatingMode("RESEARCH");
+      }
+      const savedEffort = localStorage.getItem("chatly_effort_level");
+      if (savedEffort === "LOW" || savedEffort === "MEDIUM" || savedEffort === "HIGH" || savedEffort === "MAX") {
+        setEffortLevel(savedEffort);
+      }
       const savedMode = localStorage.getItem("chatly_mode") as any;
       if (savedMode && ["voice-only", "voice-chat", "text-only"].includes(savedMode)) {
         setConversationMode(savedMode);
@@ -1115,9 +1121,13 @@ export default function VoicePage() {
         const audio = new Audio(audioSrc);
         audio.volume = voiceMutedRef.current ? 0 : volumeRef.current;
         audioPlayerRef.current = audio;
+        speakerAnalyserRef.current = audioQueueRef.current.attachAudioElement(audio);
 
         audio.onplay = () => {
           setIsAiSpeaking(true);
+          if (!isPersonaModeRef.current) {
+            setActiveAnalyser(speakerAnalyserRef.current || null);
+          }
           if (typeof navigator !== "undefined" && "mediaSession" in navigator) {
             try {
               navigator.mediaSession.metadata = new MediaMetadata({
@@ -2414,7 +2424,8 @@ export default function VoicePage() {
                 title="Automatically reopen the mic after Chatly finishes speaking"
               >
                 <span>🤟</span>
-                <span className="hidden md:inline">Hands-free</span>
+                <span className="whitespace-nowrap sm:hidden">Auto-mic</span>
+                <span className="hidden whitespace-nowrap sm:inline">Hands-free</span>
               </button>
 
               {/* Voice shortcut */}
@@ -2674,7 +2685,7 @@ export default function VoicePage() {
               <span>·</span>
               <span>{activeVoiceMeta.label.replace(/^[^A-Za-z0-9]+/, "")}</span>
               <span>·</span>
-              <span className="capitalize">{activePersonaMeta.label}</span>
+              <span className="capitalize">{isResearchMode ? "Research Mode" : activePersonaMeta.label}</span>
               <span>·</span>
               <span>{handsFree ? "Hands-free loop" : "Push-to-talk"}</span>
             </div>
