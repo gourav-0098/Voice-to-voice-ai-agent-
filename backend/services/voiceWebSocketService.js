@@ -336,9 +336,14 @@ export function setupVoiceWebSocket(httpServer) {
               ? spokenSummary.split(/(?<!\d)(?<=[.!?।])\s+/).filter(Boolean)
               : [];
             const ttsAbortController = new AbortController();
-            const ttsSignal = turnAbortController
-              ? AbortSignal.any([ttsAbortController.signal, turnAbortController.signal])
-              : ttsAbortController.signal;
+            if (ws._turnAbortController) {
+              try {
+                ws._turnAbortController.abort();
+              } catch (_) {}
+            }
+            const turnAbortController = new AbortController();
+            ws._turnAbortController = turnAbortController;
+            const ttsSignal = AbortSignal.any([ttsAbortController.signal, turnAbortController.signal]);
             let streamedChunkCount = 0;
             let chunkTtsSource = "none";
             try {

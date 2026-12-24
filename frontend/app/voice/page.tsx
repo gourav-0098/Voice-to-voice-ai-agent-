@@ -19,7 +19,7 @@ import SettingsPanel from "./components/SettingsPanel";
 import { exportConversationTranscript, exportAudioFile } from "./utils/exportUtils";
 import { AudioStreamQueue } from "./utils/audioStreamQueue";
 import { createVoiceLatencyLogger } from "./utils/voiceLatencyLogger";
-import { FactCheckHUD, FactCheckData } from "./components/FactCheckHUD";
+import { FactCheckData } from "./components/FactCheckHUD";
 import { ThinkingLiveStepper, ThinkingAccordion, ThinkingStep } from "./components/ThinkingHUD";
 import { VoiceOrb } from "../components/voice/VoiceOrb";
 import { ChatMessages } from "../components/voice/ChatMessages";
@@ -301,7 +301,7 @@ export default function VoicePage() {
 
   // Real-time Truth Meter & Fallacy HUD states
   const [activeFactCheck, setActiveFactCheck] = useState<FactCheckData | null>(null);
-  const [isFactCheckHudEnabled, setIsFactCheckHudEnabled] = useState<boolean>(true);
+  const [isFactCheckHudEnabled, setIsFactCheckHudEnabled] = useState<boolean>(false);
 
   // Operating Modes: PERSONA (Gemini Live /ws/live) vs RESEARCH (Cascade /ws/voice)
   // Initialized deterministically for SSR/hydration parity; persisted value restored in useEffect.
@@ -918,7 +918,15 @@ export default function VoicePage() {
         fetch(`${API_BASE}/api/auth/me`, {
           headers: { Authorization: "Bearer " + token },
         })
-          .then((res) => (res.ok ? res.json() : null))
+          .then((res) => {
+            if (res.status === 401) {
+              localStorage.removeItem("chatly_token");
+              localStorage.removeItem("chatly_user");
+              setCurrentUser(null);
+              return null;
+            }
+            return res.ok ? res.json() : null;
+          })
           .then((data) => {
             if (data?.user) {
               setCurrentUser(data.user);
@@ -2438,13 +2446,6 @@ export default function VoicePage() {
               </button>
             </div>
           </div>
-
-          {/* Live Fact-Check HUD — rendered once for every mode */}
-          {isFactCheckHudEnabled && activeFactCheck && (
-            <div className="mt-3">
-              <FactCheckHUD data={activeFactCheck} onClose={() => setActiveFactCheck(null)} />
-            </div>
-          )}
 
           {/* =====================================================
               STUDIO WORKSPACE (PERSONA vs RESEARCH)
