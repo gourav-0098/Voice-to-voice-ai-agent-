@@ -31,9 +31,13 @@ test("geminiLiveWsHandler re-initializes session when persona, language, or voic
   assert.ok(src.includes("let quotaChargedForSocket = false;"));
 });
 
-test("voice/page.tsx waits for prefsHydrated before auto-connecting /ws/live", () => {
+test("voice/page.tsx waits for prefsHydrated before auto-connecting /ws/live and skips /ws/live on Vercel", () => {
   const src = fs.readFileSync(path.resolve("frontend/app/voice/page.tsx"), "utf8");
   assert.ok(src.includes("const [prefsHydrated, setPrefsHydrated] = useState(false);"));
-  assert.ok(src.includes("if (prefsHydrated && isStarted && isPersonaMode) {"));
+  assert.ok(src.includes("if (prefsHydrated && isStarted && useNativeGeminiLive) {"));
+  assert.ok(src.includes("const useNativeGeminiLive = isPersonaMode && !isServerlessBackend;"));
   assert.ok(src.includes("setPrefsHydrated(true);"));
+
+  const clientSrc = fs.readFileSync(path.resolve("frontend/app/voice/services/geminiLiveClient.ts"), "utf8");
+  assert.ok(clientSrc.includes("if (this.isServerlessWsHost()) {"));
 });

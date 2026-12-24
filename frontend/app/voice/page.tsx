@@ -310,8 +310,14 @@ export default function VoicePage() {
 
   const isPersonaMode = operatingMode === "PERSONA" || operatingMode === "FAST";
   const isResearchMode = operatingMode === "RESEARCH" || operatingMode === "SEARCH";
+  const isServerlessBackend = useMemo(
+    () => API_BASE.includes("vercel.app") && !process.env.NEXT_PUBLIC_WS_URL,
+    []
+  );
+  const useNativeGeminiLive = isPersonaMode && !isServerlessBackend;
   const isPersonaModeRef = useRef<boolean>(isPersonaMode);
   const isResearchModeRef = useRef<boolean>(isResearchMode);
+  const useNativeGeminiLiveRef = useRef<boolean>(useNativeGeminiLive);
 
   // Global Effort Control shared by both modes: LOW, MEDIUM, HIGH, MAX
   const [effortLevel, setEffortLevel] = useState<"LOW" | "MEDIUM" | "HIGH" | "MAX">("MEDIUM");
@@ -327,6 +333,7 @@ export default function VoicePage() {
     operatingModeRef.current = operatingMode;
     isPersonaModeRef.current = operatingMode === "PERSONA" || operatingMode === "FAST";
     isResearchModeRef.current = operatingMode === "RESEARCH" || operatingMode === "SEARCH";
+    useNativeGeminiLiveRef.current = isPersonaModeRef.current && !isServerlessBackend;
     isThinkingModeRef.current = isResearchModeRef.current;
   }, [operatingMode]);
 
@@ -540,7 +547,7 @@ export default function VoicePage() {
         activeAiMsgIdRef.current = null;
         if (handsFreeRef.current && isStartedRef.current) {
           setTimeout(() => {
-            if (isPersonaModeRef.current) {
+            if (useNativeGeminiLiveRef.current) {
               geminiLive.startRecording();
             }
           }, 400);
@@ -554,18 +561,18 @@ export default function VoicePage() {
     },
   });
 
-  const effectiveListening = isPersonaMode ? geminiLive.isListening : listening;
-  const effectiveAiSpeaking = isPersonaMode ? geminiLive.isSpeaking : isAiSpeaking;
-  const effectiveAiLoading = isPersonaMode ? geminiLive.isProcessing : isAiLoading;
+  const effectiveListening = useNativeGeminiLive ? geminiLive.isListening : listening;
+  const effectiveAiSpeaking = useNativeGeminiLive ? geminiLive.isSpeaking : isAiSpeaking;
+  const effectiveAiLoading = useNativeGeminiLive ? geminiLive.isProcessing : isAiLoading;
 
   // Sync mode connections (wait for localStorage/URL prefs so /ws/live connects with the real saved persona)
   useEffect(() => {
-    if (prefsHydrated && isStarted && isPersonaMode) {
+    if (prefsHydrated && isStarted && useNativeGeminiLive) {
       geminiLive.connect();
-    } else if (!isPersonaMode) {
+    } else if (!useNativeGeminiLive) {
       geminiLive.stopRecording();
     }
-  }, [prefsHydrated, isStarted, isPersonaMode, geminiLive]);
+  }, [prefsHydrated, isStarted, useNativeGeminiLive, geminiLive]);
 
   // User speech accumulation & silence debouncing refs
   const silenceTimeoutRef = useRef<any>(null);
@@ -599,7 +606,7 @@ export default function VoicePage() {
 
   // Compute dynamic pipeline state for chips and visualizer (10 distinct states)
   useEffect(() => {
-    const activeErr = (isPersonaMode ? geminiLive.error : null) || error;
+    const activeErr = (useNativeGeminiLive ? geminiLive.error : null) || error;
     const isMicDenied = Boolean(
       activeErr && /permission|denied|notallowed|microphone access/i.test(activeErr)
     );
@@ -616,7 +623,7 @@ export default function VoicePage() {
       return;
     }
 
-    if (isPersonaMode) {
+    if (useNativeGeminiLive) {
       if (geminiLive.connectionState === "connecting") {
         setPipelineState("connecting");
         setActiveAnalyser(null);
@@ -667,6 +674,7 @@ export default function VoicePage() {
       }
     }
   }, [
+    useNativeGeminiLive,
     isPersonaMode,
     isStarted,
     isInterruptedState,
@@ -853,7 +861,7 @@ export default function VoicePage() {
   };
 
   const handleToggleMute = () => {
-    if (isPersonaModeRef.current) {
+    if (useNativeGeminiLiveRef.current) {
       const nextMuted = geminiLive.toggleMute();
       setVoiceMuted(nextMuted);
       voiceMutedRef.current = nextMuted;
@@ -1128,7 +1136,7 @@ export default function VoicePage() {
 
         audio.onplay = () => {
           setIsAiSpeaking(true);
-          if (!isPersonaModeRef.current) {
+          if (!useNativeGeminiLiveRef.current) {
             setActiveAnalyser(speakerAnalyserRef.current || null);
           }
           if (typeof navigator !== "undefined" && "mediaSession" in navigator) {
@@ -1335,7 +1343,7 @@ export default function VoicePage() {
     activeAiMsgIdRef.current = aiMsgId;
     currentStreamTextRef.current = "";
 
-    if (isPersonaModeRef.current) {
+    if (useNativeGeminiLiveRef.current) {
       geminiLive.sendTextMessage(promptText);
       return;
     }
@@ -1779,7 +1787,7 @@ export default function VoicePage() {
   const stopListening = useCallback(
     (shouldFlush: boolean = true) => {
       manuallyStoppedRef.current = true;
-      if (isPersonaModeRef.current) {
+      if (useNativeGeminiLiveRef.current) {
         geminiLive.stopRecording();
         return;
       }
@@ -1817,7 +1825,7 @@ export default function VoicePage() {
     currentQueryRef.current = "";
     setInterimText("");
 
-    if (isPersonaModeRef.current) {
+    if (useNativeGeminiLiveRef.current) {
       activeAiMsgIdRef.current = null;
       currentStreamTextRef.current = "";
       geminiLive.connect().then(() => {
@@ -1877,7 +1885,7 @@ export default function VoicePage() {
   }, [startListening]);
 
   const toggleListening = () => {
-    if (isPersonaMode) {
+    if (useNativeGeminiLive) {
       if (geminiLive.isListening) {
         geminiLive.stopRecording();
       } else {
@@ -1897,7 +1905,7 @@ export default function VoicePage() {
     if (micReady) {
       setShowStartPopup(false);
       setIsStarted(true);
-      if (isPersonaModeRef.current) {
+      if (useNativeGeminiLiveRef.current) {
         await geminiLive.connect();
       }
     }
@@ -2463,12 +2471,14 @@ export default function VoicePage() {
                   handsFree={handsFree}
                   personaLabel={activePersonaMeta.label}
                   connectionLabel={
-                    geminiLive.connectionState === "connecting"
-                      ? "Connecting…"
-                      : geminiLive.connectionState === "reconnecting"
-                      ? "Reconnecting…"
-                      : geminiLive.connectionState === "error"
-                      ? "Connection error"
+                    useNativeGeminiLive
+                      ? geminiLive.connectionState === "connecting"
+                        ? "Connecting…"
+                        : geminiLive.connectionState === "reconnecting"
+                        ? "Reconnecting…"
+                        : geminiLive.connectionState === "error"
+                        ? "Connection error"
+                        : ""
                       : ""
                   }
                   interimText={interimText}

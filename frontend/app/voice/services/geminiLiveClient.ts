@@ -135,8 +135,23 @@ export class GeminiLiveClient {
   // Connection Management
   // =========================================================================
 
+  private isServerlessWsHost(): boolean {
+    if (this.config.wsUrl) return false;
+    const envApiBase = process.env.NEXT_PUBLIC_API_URL || "";
+    const envWsUrl = process.env.NEXT_PUBLIC_WS_URL || "";
+    if (envWsUrl) return false;
+    if (envApiBase.includes("vercel.app")) return true;
+    return typeof window !== "undefined" && window.location.hostname.includes("vercel.app") && !envApiBase;
+  }
+
   public async connect(): Promise<void> {
     if (typeof window === "undefined") return;
+    if (this.isServerlessWsHost()) {
+      // Vercel Serverless Functions do not support persistent WebSockets (/ws/live).
+      this.shouldReconnect = false;
+      this.setConnectionState("disconnected");
+      return;
+    }
     if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
       return;
     }
@@ -203,6 +218,8 @@ export class GeminiLiveClient {
 
   private buildWsUrl(): string {
     if (this.config.wsUrl) return this.config.wsUrl;
+    const envWsUrl = process.env.NEXT_PUBLIC_WS_URL;
+    if (envWsUrl) return envWsUrl.replace(/\/$/, "") + "/ws/live";
     const isHttps = typeof window !== "undefined" && window.location.protocol === "https:";
     const proto = isHttps ? "wss:" : "ws:";
     let host = typeof window !== "undefined" ? window.location.hostname + ":5000" : "localhost:5000";
